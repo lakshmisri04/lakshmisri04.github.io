@@ -323,7 +323,7 @@
             </li>
           </ul>
 
-          <!-- Private 2-Way Chat (Firebase Auth + Cloud Firestore) -->
+          <!-- Private Verified-Email Mutual-Consent Chat -->
           <div class="private-message" id="privateMessage">
             <div class="private-message-header">
               <h4 class="private-message-title">Private Chat</h4>
@@ -332,71 +332,184 @@
                   <rect x="3" y="7" width="10" height="7" rx="1.2"></rect>
                   <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"></path>
                 </svg>
-                End-to-end isolated thread &mdash; only you and I can read or reply to this conversation.
+                Verified email required. Messaging opens privately only after we both agree &mdash; nobody else can ever view the chat.
               </p>
             </div>
 
-            <!-- State 1: Start a new private conversation -->
-            <form class="message-form" id="privateChatStartForm" novalidate>
-              <div class="form-grid">
-                <div class="form-field">
-                  <label for="chatName">Your Name</label>
-                  <input type="text" id="chatName" name="name" placeholder="Enter your name" maxlength="100" required autocomplete="name" />
-                </div>
-                <div class="form-field">
-                  <label for="chatEmail">Your Email <span class="label-optional">(optional)</span></label>
-                  <input type="email" id="chatEmail" name="email" placeholder="you@example.com" maxlength="150" autocomplete="email" />
-                </div>
+            <!-- State 1: Not signed in (Email Authentication Gate) -->
+            <div class="message-form auth-gate" id="chatAuthGate">
+              <p class="prose" style="margin-bottom: 18px;">
+                Sign in with your verified email to request a private conversation with Lakshmi Sri.
+              </p>
+
+              <button type="button" class="btn-editorial btn-primary" id="visitorGoogleBtn" style="width: 100%; text-align: center;">
+                Continue with Google
+              </button>
+
+              <div class="admin-divider"><span>or sign in with email</span></div>
+
+              <div class="auth-tabs" role="tablist" aria-label="Email sign-in options">
+                <button type="button" class="auth-tab is-active" data-auth-tab="email-link">One-Time Email Link</button>
+                <button type="button" class="auth-tab" data-auth-tab="password">Email &amp; Password</button>
+              </div>
+
+              <div class="auth-pane" id="authPaneEmailLink">
+                <form id="visitorEmailLinkForm" class="auth-inner-form" novalidate>
+                  <div class="form-field">
+                    <label for="visitorLinkEmail">Your Email</label>
+                    <input type="email" id="visitorLinkEmail" placeholder="you@example.com" autocomplete="email" required />
+                  </div>
+                  <p class="auth-hint">We'll email you a secure one-time sign-in link &mdash; no password required.</p>
+                  <div class="form-actions">
+                    <button type="submit" class="btn-editorial btn-secondary" id="visitorEmailLinkBtn">Send One-Time Link</button>
+                  </div>
+                </form>
+              </div>
+
+              <div class="auth-pane" id="authPanePassword" hidden>
+                <form id="visitorPasswordForm" class="auth-inner-form" novalidate>
+                  <div class="form-field">
+                    <label for="visitorPwdName">Your Name <span class="label-optional">(for new accounts)</span></label>
+                    <input type="text" id="visitorPwdName" placeholder="Enter your name" maxlength="100" autocomplete="name" />
+                  </div>
+                  <div class="form-grid">
+                    <div class="form-field">
+                      <label for="visitorPwdEmail">Email</label>
+                      <input type="email" id="visitorPwdEmail" placeholder="you@example.com" autocomplete="email" required />
+                    </div>
+                    <div class="form-field">
+                      <label for="visitorPwd">Password</label>
+                      <input type="password" id="visitorPwd" placeholder="6+ characters" autocomplete="current-password" required />
+                    </div>
+                  </div>
+                  <div class="form-actions">
+                    <button type="submit" class="btn-editorial btn-secondary" id="visitorPwdSignInBtn">Sign In</button>
+                    <button type="button" class="btn-editorial btn-secondary" id="visitorPwdSignUpBtn">Create Account</button>
+                  </div>
+                </form>
+              </div>
+
+              <p class="form-status" id="visitorAuthStatus" role="status" aria-live="polite" style="margin-top: 12px;"></p>
+            </div>
+
+            <!-- State 2: Email Verification Required -->
+            <div class="message-form" id="chatVerifyView" hidden>
+              <p class="eyebrow" style="margin-bottom: 8px;">Email Verification Required</p>
+              <p class="prose">
+                Please verify <strong id="visitorVerifyEmail">your email</strong> before requesting a private chat. Open the verification email in your inbox, click the link, then click Refresh.
+              </p>
+              <div class="form-actions" style="margin-top: 14px;">
+                <button type="button" class="btn-editorial btn-primary" id="visitorSendVerifyBtn">Send Verification Email</button>
+                <button type="button" class="btn-editorial btn-secondary" id="visitorRefreshVerifyBtn">I've Verified &mdash; Refresh</button>
+                <button type="button" class="copy-btn" id="visitorVerifySignOutBtn">Sign Out</button>
+              </div>
+              <p class="form-status" id="visitorVerifyStatus" role="status" aria-live="polite" style="margin-top: 10px;"></p>
+            </div>
+
+            <!-- State 3: Signed in as Owner -->
+            <div class="message-form chat-owner-notice" id="chatOwnerNotice" hidden>
+              <p class="lead-prose" style="margin-bottom: 8px;">Signed in as Owner</p>
+              <p class="prose">
+                This is the public visitor interface. Open your separate <strong>Owner Dashboard</strong> to see profile views, accept chat requests, and reply privately.
+              </p>
+              <div style="margin-top: 8px;">
+                <a href="admin.html" class="btn-editorial btn-primary">Open Owner Dashboard</a>
+              </div>
+            </div>
+
+            <!-- State 4: Verified Visitor — Request Private Chat (Mutual Consent) -->
+            <form class="message-form" id="chatRequestView" hidden novalidate>
+              <div class="verified-bar">
+                <span>Verified as <strong id="reqUserEmail"></strong></span>
+                <button type="button" class="copy-btn" id="reqSignOutBtn">Sign Out</button>
+              </div>
+
+              <div class="form-field">
+                <label for="reqName">Your Name</label>
+                <input type="text" id="reqName" placeholder="How should I address you?" maxlength="100" required autocomplete="name" />
               </div>
 
               <div class="form-field">
                 <div class="label-row">
-                  <label for="chatMessage">Message</label>
-                  <span class="char-count" id="chatCharCount">0 / 2000</span>
+                  <label for="reqNote">Why would you like to chat?</label>
+                  <span class="char-count" id="reqNoteCount">0 / 500</span>
                 </div>
-                <textarea id="chatMessage" name="message" rows="4" placeholder="Start a private conversation — my replies will appear right here in real time..." maxlength="2000" required></textarea>
+                <textarea id="reqNote" rows="3" maxlength="500" placeholder="Write a brief introduction or reason for connecting..." required></textarea>
               </div>
 
-              <!-- Spam honeypot (hidden from real visitors) -->
-              <div class="hp-field" aria-hidden="true">
-                <label for="chatHoney">Leave this empty</label>
-                <input type="text" id="chatHoney" name="_honey" tabindex="-1" autocomplete="off" />
-              </div>
+              <label class="consent-checkbox">
+                <input type="checkbox" id="reqAgree" required />
+                <span>I agree to start a private chat with Lakshmi Sri. Messages remain visible only to the two of us once she accepts.</span>
+              </label>
 
               <div class="form-actions">
-                <button type="submit" class="btn-editorial btn-primary" id="chatStartBtn">Start Private Chat</button>
-                <p class="form-status" id="chatStartStatus" role="status" aria-live="polite"></p>
+                <button type="submit" class="btn-editorial btn-primary" id="reqSubmitBtn">Send Chat Request</button>
+                <p class="form-status" id="reqStatus" role="status" aria-live="polite"></p>
               </div>
             </form>
 
-            <!-- State 2: Signed in as Owner -->
-            <div class="message-form chat-owner-notice" id="chatOwnerNotice" hidden>
-              <p class="lead-prose" style="margin-bottom: 8px;">Signed in as Owner</p>
+            <!-- State 5: Pending Owner Approval -->
+            <div class="message-form" id="chatPendingView" hidden>
+              <div class="verified-bar">
+                <span class="status-pill is-pending">Waiting for Approval</span>
+                <button type="button" class="copy-btn" id="pendingSignOutBtn">Sign Out</button>
+              </div>
+              <p class="lead-prose" style="font-size: 1.45rem; margin-bottom: 10px;">Request sent privately</p>
               <p class="prose">
-                Open your private inbox to read visitor conversations and reply directly in real time.
+                Once Lakshmi Sri reviews and accepts your request, your private WhatsApp-style chat will unlock automatically right here.
               </p>
-              <div style="margin-top: 8px;">
-                <a href="admin.html" class="btn-editorial btn-primary">Open Private Inbox</a>
+              <blockquote class="pending-note-box">
+                <p id="pendingNoteText"></p>
+                <span id="pendingSentTime"></span>
+              </blockquote>
+              <div class="form-actions" style="margin-top: 12px;">
+                <button type="button" class="copy-btn danger-btn" id="withdrawReqBtn">Withdraw Request</button>
+                <p class="form-status" id="pendingStatus" role="status" aria-live="polite"></p>
               </div>
             </div>
 
-            <!-- State 3: Active live 2-way conversation -->
-            <div class="chat-panel" id="chatThreadPanel" hidden>
-              <div class="chat-panel-head">
-                <div>
-                  <span class="chat-panel-label">Private conversation as</span>
-                  <strong class="chat-panel-name" id="chatThreadVisitor">Guest</strong>
+            <!-- State 6: Declined -->
+            <div class="message-form" id="chatDeclinedView" hidden>
+              <div class="verified-bar">
+                <span class="status-pill is-declined">Request Closed</span>
+                <button type="button" class="copy-btn" id="declinedSignOutBtn">Sign Out</button>
+              </div>
+              <p class="prose">
+                This private chat request was declined or closed by the owner. You can still reach out politely via <a href="mailto:lakshmisri.somadula@gmail.com" style="text-decoration: underline; color: var(--accent);">email</a>.
+              </p>
+            </div>
+
+            <!-- State 7: Active Mutual-Agreement WhatsApp-Style Chat -->
+            <div class="wa-shell" id="chatThreadPanel" hidden>
+              <div class="wa-head">
+                <div class="wa-head-identity">
+                  <div class="wa-avatar" aria-hidden="true">LS</div>
+                  <div>
+                    <strong class="wa-peer-name">Lakshmi Sri</strong>
+                    <span class="wa-peer-status" id="waOwnerStatus">Private &middot; Both agreed</span>
+                  </div>
                 </div>
-                <span class="chat-status-badge" id="chatThreadBadge" hidden>New reply</span>
+                <div class="wa-head-actions">
+                  <span class="chat-status-badge" id="chatThreadBadge" hidden>New reply</span>
+                  <button type="button" class="wa-signout-btn" id="waSignOutBtn">Sign Out</button>
+                </div>
               </div>
 
-              <div class="chat-messages" id="chatMessages" aria-live="polite"></div>
+              <div class="wa-messages" id="chatMessages" aria-live="polite"></div>
 
-              <form class="chat-reply-form" id="chatReplyForm" novalidate>
-                <textarea id="chatReplyInput" rows="2" maxlength="2000" placeholder="Write a reply… (Enter to send, Shift+Enter for new line)" required></textarea>
-                <button type="submit" class="btn-editorial btn-primary" id="chatReplyBtn">Send</button>
+              <div class="wa-quote-bar" id="waQuoteBar" hidden>
+                <div class="wa-quote-bar-body">
+                  <span class="wa-quote-sender" id="waQuoteSender"></span>
+                  <p id="waQuoteText"></p>
+                </div>
+                <button type="button" class="wa-quote-cancel" id="waQuoteCancel" aria-label="Cancel reply">&times;</button>
+              </div>
+
+              <form class="wa-composer" id="chatReplyForm" novalidate>
+                <textarea id="chatReplyInput" rows="1" maxlength="2000" placeholder="Type a private message…" required></textarea>
+                <button type="submit" class="wa-send-btn" id="chatReplyBtn" aria-label="Send message">Send</button>
               </form>
-              <p class="form-status" id="chatReplyStatus" role="status" aria-live="polite" style="padding: 0 20px 14px;"></p>
+              <p class="form-status" id="chatReplyStatus" role="status" aria-live="polite" style="padding: 0 16px 10px;"></p>
             </div>
           </div>
         </div>
