@@ -2,15 +2,22 @@
 
 Personal website and printable resume of **Somadula Lakshmi Sri Raja Rajeswari** — B.Tech Information Technology student at Vishnu Institute of Technology, Bhimavaram.
 
-Designed in a **classic minimal** editorial style using warm ivory *Paper* and dark *Ink* reading modes, with a dedicated A4 print layout for saving the resume as a PDF.
+Designed in a **classic minimal** editorial style using a **Burgundy Red & Royal Blue** palette across light *Paper* and midnight-royal *Ink* reading modes, with a dedicated A4 print layout and a private message box.
 
 ## Files
 
-- `index.html` — Page structure, bio, interests, full resume, and contact links
-- `styles.css` — Classic minimal design tokens, responsive layout, dark/light themes, and print styles
-- `script.js` — Theme switcher, scroll-spy navigation, scroll reveals, copy buttons, and print action
-- `favicon.svg` — Minimal `L.S.` monogram browser tab icon
+- `index.html` — Page structure, bio, interests, full resume, contact links, and private message form
+- `styles.css` — Classical Burgundy Red & Royal Blue design tokens, responsive layout, light/dark themes, and print styles
+- `script.js` — Theme switcher, scroll-spy navigation, scroll reveals, copy buttons, print action, and private message delivery
+- `favicon.svg` — Royal blue & burgundy `L.S.` monogram tab icon
 - `.nojekyll` — Ensures GitHub Pages serves static files cleanly
+
+## Private Message Setup (One-Time)
+
+The **Send a Private Message** form sends messages privately straight to `lakshmisri.somadula@gmail.com` via FormSubmit so no other visitor can ever see them.
+
+- On the **very first submission**, FormSubmit sends a one-time activation email to `lakshmisri.somadula@gmail.com`.
+- Click **Activate Form** once in that email, and every future message arrives directly in your inbox.
 
 ## Edit & Preview in VS Code
 
