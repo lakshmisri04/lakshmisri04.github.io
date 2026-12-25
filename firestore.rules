@@ -5,39 +5,73 @@ rules_version = '2';
 // ===============================================================
 //
 // Firebase Project: lakshmisri-portfolio
-// Application: Personal portfolio private 2-way visitor-to-owner chat
+// Application: Personal portfolio with verified-email auth, profile view
+//              tracking, mutual-agreement chat requests, and WhatsApp-style
+//              private 2-way messaging.
 //
 // Authentication:
 //   - Owner (sole admin): Verified Firebase Auth email matching
 //     'lakshmisri.somadula@gmail.com' with email_verified == true.
-//   - Visitors: Firebase Anonymous Auth (request.auth != null). Each visitor
-//     owns strictly one conversation where convId == request.auth.uid.
+//   - Verified Visitors: Non-owner users with a verified email address
+//     (email_verified == true). Each visitor is strictly scoped to their own
+//     profileViews/{uid} and conversations/{uid} documents.
+//   - Anonymous and unverified-email users: ZERO read or write access to any
+//     collection or document.
+//
+// Collection: profileViews/{viewerUid}
+// Document ID: Verified visitor's Firebase Auth UID (viewerUid == auth.uid)
+// Fields (exact 6 fields, strict hasAll + hasOnly):
+//   - viewerUid: string (required, 1..128 chars, equals viewerUid and
+//       request.auth.uid on create, immutable on update)
+//   - displayName: string (required, 0..100 chars)
+//   - email: string (required, 3..150 chars, valid email format, equals
+//       request.auth.token.email on create, immutable on update)
+//   - firstViewedAt: timestamp (required, equals request.time on create,
+//       immutable on update)
+//   - lastViewedAt: timestamp (required, equals request.time on create and
+//       update)
+//   - viewCount: int (required, >= 1; == 1 on create;
+//       == resource.data.viewCount + 1 on update)
 //
 // Collection: conversations/{convId}
-// Document ID: Visitor's Firebase Auth UID (convId == visitorUid)
-// Fields:
-//   - visitorUid: string (required, 1..128 chars, equals convId/auth.uid on
-//       create, immutable on update)
+// Document ID: Verified visitor's Firebase Auth UID (convId == visitorUid)
+// Fields (exact 16 fields, strict hasAll + hasOnly):
+//   - visitorUid: string (required, 1..128 chars, equals convId and
+//       request.auth.uid on create, immutable on update)
 //   - visitorName: string (required, 1..100 chars, immutable on update)
-//   - visitorEmail: string (optional, 0..150 chars, empty string or valid
-//       email format, immutable on update)
-//   - lastMessage: string (required, 1..2000 chars)
+//   - visitorEmail: string (required, 3..150 chars, valid email format, equals
+//       request.auth.token.email on create, immutable on update)
+//   - requestNote: string (required, 1..500 chars, immutable on update)
+//   - status: string (required, enum: 'pending' | 'accepted' | 'declined')
+//   - visitorAgreed: bool (required, must be true on create, immutable)
+//   - ownerAgreed: bool (required, must be false on create)
+//   - lastMessage: string (required, 1..2000 chars, equals requestNote on
+//       create)
 //   - lastSender: string (required, enum: 'visitor' | 'owner')
 //   - createdAt: timestamp (required, equals request.time on create,
 //       immutable on update)
 //   - updatedAt: timestamp (required, equals request.time on create and on
-//       message-send updates; unchanged when only marking read)
+//       status/message updates)
+//   - acceptedAt: timestamp or null (required, null on create; request.time
+//       when owner accepts)
 //   - unreadByOwner: bool (required)
 //   - unreadByVisitor: bool (required)
+//   - visitorLastReadAt: timestamp or null (required, request.time on create
+//       and visitor message/read updates)
+//   - ownerLastReadAt: timestamp or null (required, null on create;
+//       request.time on owner accept/message/read updates)
 //
 // Subcollection: conversations/{convId}/messages/{msgId}
 // Document ID: Auto-generated message ID
-// Append-only message log (updates denied for everyone; deletes owner-only).
-// Fields:
+// Append-only message log strictly locked until mutual agreement
+// (updates denied for everyone; deletes owner-only).
+// Fields (exact 6 fields, strict hasAll + hasOnly):
 //   - senderRole: string (required, enum: 'visitor' | 'owner')
 //   - senderUid: string (required, 1..128 chars, equals request.auth.uid)
 //   - text: string (required, 1..2000 chars)
 //   - createdAt: timestamp (required, equals request.time)
+//   - replyToText: string (required, 0..160 chars; "" if not replying)
+//   - replyToSender: string (required, enum: '' | 'visitor' | 'owner')
 //
 // ===============================================================
 
@@ -48,38 +82,38 @@ service cloud.firestore {
     // Helper Functions
     // ===============================================================
 
-    // Check if the caller is authenticated (anonymous or verified account)
+    // Check if the caller is signed in
     function isAuthenticated() {
       return request.auth != null;
     }
 
-    // Check if the caller is the sole verified portfolio owner
-    // Note: Guards map key presence so anonymous tokens evaluate cleanly to false
-    function isOwner() {
+    // Check if the caller has a verified email address in their auth token
+    // Guards map key presence and type so anonymous/unverified users fail closed
+    function hasVerifiedEmail() {
       return isAuthenticated() &&
-             'email' in request.auth.token &&
-             request.auth.token.email == 'lakshmisri.somadula@gmail.com' &&
-             'email_verified' in request.auth.token &&
+             ('email' in request.auth.token) &&
+             ('email_verified' in request.auth.token) &&
+             request.auth.token.email is string &&
              request.auth.token.email_verified == true;
     }
 
-    // Check if the caller is the visitor who owns the given conversation ID
-    function isVisitor(convId) {
-      return isAuthenticated() && request.auth.uid == convId;
+    // Check if the caller is the sole verified portfolio owner (admin)
+    function isOwner() {
+      return hasVerifiedEmail() &&
+             request.auth.token.email.lower() == 'lakshmisri.somadula@gmail.com';
     }
 
-    // Validate email format (standard RFC-style local@domain.tld)
+    // Check if the caller is the specific verified non-owner visitor
+    function isVerifiedVisitor(visitorUid) {
+      return hasVerifiedEmail() &&
+             !isOwner() &&
+             request.auth.uid == visitorUid;
+    }
+
+    // Validate email format (standard local@domain.tld)
     function isValidEmail(email) {
       return email is string &&
              email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
-    }
-
-    // Validate an optional email field (may be omitted, empty string, or valid email)
-    function isValidOptionalEmail(data, field, maxLen) {
-      return !(field in data) ||
-             (data[field] is string &&
-              data[field].size() <= maxLen &&
-              (data[field].size() == 0 || isValidEmail(data[field])));
     }
 
     // Ensure specified fields have not been added, modified, or deleted on update
@@ -87,57 +121,94 @@ service cloud.firestore {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
     }
 
-    // Ensure the parent conversation document exists after this write completes.
-    // Using existsAfter() permits both sequential writes and atomic writeBatch
-    // creation of the conversation + first message, while blocking orphaned
-    // messages and messages written during a batch that deletes the parent.
-    function parentConversationExists(convId) {
-      return existsAfter(/databases/$(database)/documents/conversations/$(convId));
+    // Verify the parent conversation exists and has mutual agreement before
+    // allowing WhatsApp-style messages to be created
+    function isMutuallyAccepted(convId) {
+      return exists(/databases/$(database)/documents/conversations/$(convId)) &&
+             get(/databases/$(database)/documents/conversations/$(convId)).data.status == 'accepted' &&
+             get(/databases/$(database)/documents/conversations/$(convId)).data.visitorAgreed == true &&
+             get(/databases/$(database)/documents/conversations/$(convId)).data.ownerAgreed == true;
     }
 
     // ===============================================================
     // Domain Validators (Called on BOTH create and update)
     // ===============================================================
 
+    function isValidProfileView(data) {
+      let requiredFields = [
+        'viewerUid',
+        'displayName',
+        'email',
+        'firstViewedAt',
+        'lastViewedAt',
+        'viewCount'
+      ];
+      return data.keys().hasAll(requiredFields) &&
+             data.keys().hasOnly(requiredFields) &&
+             data.viewerUid is string &&
+             data.viewerUid.size() >= 1 &&
+             data.viewerUid.size() <= 128 &&
+             data.displayName is string &&
+             data.displayName.size() >= 0 &&
+             data.displayName.size() <= 100 &&
+             data.email is string &&
+             data.email.size() >= 3 &&
+             data.email.size() <= 150 &&
+             isValidEmail(data.email) &&
+             data.firstViewedAt is timestamp &&
+             data.lastViewedAt is timestamp &&
+             data.viewCount is int &&
+             data.viewCount >= 1;
+    }
+
     function isValidConversation(data) {
       let requiredFields = [
         'visitorUid',
         'visitorName',
-        'lastMessage',
-        'lastSender',
-        'createdAt',
-        'updatedAt',
-        'unreadByOwner',
-        'unreadByVisitor'
-      ];
-      let allowedFields = [
-        'visitorUid',
-        'visitorName',
         'visitorEmail',
+        'requestNote',
+        'status',
+        'visitorAgreed',
+        'ownerAgreed',
         'lastMessage',
         'lastSender',
         'createdAt',
         'updatedAt',
+        'acceptedAt',
         'unreadByOwner',
-        'unreadByVisitor'
+        'unreadByVisitor',
+        'visitorLastReadAt',
+        'ownerLastReadAt'
       ];
       return data.keys().hasAll(requiredFields) &&
-             data.keys().hasOnly(allowedFields) &&
+             data.keys().hasOnly(requiredFields) &&
              data.visitorUid is string &&
              data.visitorUid.size() >= 1 &&
              data.visitorUid.size() <= 128 &&
              data.visitorName is string &&
              data.visitorName.size() >= 1 &&
              data.visitorName.size() <= 100 &&
-             isValidOptionalEmail(data, 'visitorEmail', 150) &&
+             data.visitorEmail is string &&
+             data.visitorEmail.size() >= 3 &&
+             data.visitorEmail.size() <= 150 &&
+             isValidEmail(data.visitorEmail) &&
+             data.requestNote is string &&
+             data.requestNote.size() >= 1 &&
+             data.requestNote.size() <= 500 &&
+             data.status in ['pending', 'accepted', 'declined'] &&
+             data.visitorAgreed is bool &&
+             data.ownerAgreed is bool &&
              data.lastMessage is string &&
              data.lastMessage.size() >= 1 &&
              data.lastMessage.size() <= 2000 &&
              data.lastSender in ['visitor', 'owner'] &&
              data.createdAt is timestamp &&
              data.updatedAt is timestamp &&
+             (data.acceptedAt == null || data.acceptedAt is timestamp) &&
              data.unreadByOwner is bool &&
-             data.unreadByVisitor is bool;
+             data.unreadByVisitor is bool &&
+             (data.visitorLastReadAt == null || data.visitorLastReadAt is timestamp) &&
+             (data.ownerLastReadAt == null || data.ownerLastReadAt is timestamp);
     }
 
     function isValidMessage(data) {
@@ -145,7 +216,9 @@ service cloud.firestore {
         'senderRole',
         'senderUid',
         'text',
-        'createdAt'
+        'createdAt',
+        'replyToText',
+        'replyToSender'
       ];
       return data.keys().hasAll(requiredFields) &&
              data.keys().hasOnly(requiredFields) &&
@@ -156,117 +229,241 @@ service cloud.firestore {
              data.text is string &&
              data.text.size() >= 1 &&
              data.text.size() <= 2000 &&
-             data.createdAt is timestamp;
+             data.createdAt is timestamp &&
+             data.replyToText is string &&
+             data.replyToText.size() >= 0 &&
+             data.replyToText.size() <= 160 &&
+             data.replyToSender in ['', 'visitor', 'owner'];
     }
 
     // ===============================================================
-    // Update Transition Validators
+    // Conversation Update Transition Validators
     // ===============================================================
 
-    // Owner sending a reply and updating preview / timestamp / read flags
+    // Owner accepts a pending chat request (completes mutual agreement)
+    function isOwnerAcceptUpdate() {
+      return resource.data.status == 'pending' &&
+             request.resource.data.status == 'accepted' &&
+             request.resource.data.ownerAgreed == true &&
+             request.resource.data.acceptedAt == request.time &&
+             request.resource.data.updatedAt == request.time &&
+             request.resource.data.unreadByOwner == false &&
+             request.resource.data.unreadByVisitor == true &&
+             request.resource.data.ownerLastReadAt == request.time &&
+             request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+               'status',
+               'ownerAgreed',
+               'acceptedAt',
+               'updatedAt',
+               'unreadByOwner',
+               'unreadByVisitor',
+               'ownerLastReadAt'
+             ]);
+    }
+
+    // Owner declines a pending request or ends an accepted conversation
+    function isOwnerDeclineUpdate() {
+      return (resource.data.status == 'pending' || resource.data.status == 'accepted') &&
+             request.resource.data.status == 'declined' &&
+             request.resource.data.ownerAgreed == false &&
+             request.resource.data.updatedAt == request.time &&
+             request.resource.data.unreadByOwner == false &&
+             request.resource.data.unreadByVisitor == true &&
+             request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+               'status',
+               'ownerAgreed',
+               'updatedAt',
+               'unreadByOwner',
+               'unreadByVisitor'
+             ]);
+    }
+
+    // Owner sends a reply (strictly requires mutual agreement)
     function isOwnerSendUpdate() {
-      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+      return resource.data.status == 'accepted' &&
+             resource.data.visitorAgreed == true &&
+             resource.data.ownerAgreed == true &&
+             request.resource.data.lastSender == 'owner' &&
+             request.resource.data.updatedAt == request.time &&
+             request.resource.data.unreadByOwner == false &&
+             request.resource.data.unreadByVisitor == true &&
+             request.resource.data.ownerLastReadAt == request.time &&
+             request.resource.data.diff(resource.data).affectedKeys().hasOnly([
                'lastMessage',
                'lastSender',
                'updatedAt',
                'unreadByOwner',
-               'unreadByVisitor'
-             ]) &&
-             request.resource.data.lastSender == 'owner' &&
-             request.resource.data.updatedAt == request.time &&
-             request.resource.data.unreadByOwner == false &&
-             request.resource.data.unreadByVisitor == true;
+               'unreadByVisitor',
+               'ownerLastReadAt'
+             ]);
     }
 
-    // Owner clearing unreadByOwner without changing message metadata
+    // Owner marks a conversation as read
     function isOwnerMarkReadUpdate() {
-      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-               'unreadByOwner'
-             ]) &&
-             request.resource.data.unreadByOwner == false;
+      return request.resource.data.unreadByOwner == false &&
+             request.resource.data.ownerLastReadAt == request.time &&
+             request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+               'unreadByOwner',
+               'ownerLastReadAt'
+             ]);
     }
 
-    // Visitor sending a follow-up message (unreadByVisitor must remain unchanged)
+    // Visitor sends a message (strictly requires mutual agreement)
     function isVisitorSendUpdate() {
-      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+      return resource.data.status == 'accepted' &&
+             resource.data.visitorAgreed == true &&
+             resource.data.ownerAgreed == true &&
+             request.resource.data.lastSender == 'visitor' &&
+             request.resource.data.updatedAt == request.time &&
+             request.resource.data.unreadByOwner == true &&
+             request.resource.data.visitorLastReadAt == request.time &&
+             request.resource.data.diff(resource.data).affectedKeys().hasOnly([
                'lastMessage',
                'lastSender',
                'updatedAt',
-               'unreadByOwner'
-             ]) &&
-             request.resource.data.lastSender == 'visitor' &&
-             request.resource.data.updatedAt == request.time &&
-             request.resource.data.unreadByOwner == true;
+               'unreadByOwner',
+               'visitorLastReadAt'
+             ]);
     }
 
-    // Visitor clearing only their own unread indicator
+    // Visitor marks a conversation as read
     function isVisitorMarkReadUpdate() {
-      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-               'unreadByVisitor'
-             ]) &&
-             request.resource.data.unreadByVisitor == false;
+      return request.resource.data.unreadByVisitor == false &&
+             request.resource.data.visitorLastReadAt == request.time &&
+             request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+               'unreadByVisitor',
+               'visitorLastReadAt'
+             ]);
     }
 
     // ===============================================================
     // Collection Rules
     // ===============================================================
 
+    // ---------------------------------------------------------------
+    // Profile Views (Verified Visitors Only)
+    // ---------------------------------------------------------------
+    match /profileViews/{viewerUid} {
+      // Owner or the specific verified visitor may fetch a view record
+      allow get: if isOwner() || isVerifiedVisitor(viewerUid);
+
+      // Only the verified owner may list/query profile views (prevents PII leaks)
+      allow list: if isOwner();
+
+      // Verified non-owner visitor creates strictly their own initial view record
+      allow create: if isVerifiedVisitor(viewerUid) &&
+                       isValidProfileView(request.resource.data) &&
+                       request.resource.data.viewerUid == viewerUid &&
+                       request.resource.data.viewerUid == request.auth.uid &&
+                       request.resource.data.email == request.auth.token.email &&
+                       request.resource.data.firstViewedAt == request.time &&
+                       request.resource.data.lastViewedAt == request.time &&
+                       request.resource.data.viewCount == 1;
+
+      // Verified visitor may only increment viewCount by +1, refresh
+      // lastViewedAt to request.time, and optionally update displayName
+      allow update: if isVerifiedVisitor(viewerUid) &&
+                       isValidProfileView(request.resource.data) &&
+                       areImmutableFieldsUnchanged([
+                         'viewerUid',
+                         'email',
+                         'firstViewedAt'
+                       ]) &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                         'displayName',
+                         'lastViewedAt',
+                         'viewCount'
+                       ]) &&
+                       request.resource.data.lastViewedAt == request.time &&
+                       request.resource.data.viewCount == resource.data.viewCount + 1;
+
+      // Only the verified owner may delete profile view records
+      allow delete: if isOwner();
+    }
+
+    // ---------------------------------------------------------------
+    // Conversations (Chat Requests, Mutual Consent & Metadata)
+    // ---------------------------------------------------------------
     match /conversations/{convId} {
-      // Only the verified owner or the owning visitor may fetch a conversation
-      allow get: if isOwner() || isVisitor(convId);
+      // Only the verified owner or the owning verified visitor may get a thread
+      allow get: if isOwner() || isVerifiedVisitor(convId);
 
       // Only the verified owner may list/query conversations (prevents PII leaks)
       allow list: if isOwner();
 
-      // Visitor creates strictly their own conversation with initial visitor state
-      allow create: if isVisitor(convId) &&
+      // Verified non-owner visitor opens strictly one pending chat request
+      // keyed by their own Auth UID with initial mutual-consent state
+      allow create: if isVerifiedVisitor(convId) &&
                        isValidConversation(request.resource.data) &&
+                       request.resource.data.visitorUid == convId &&
                        request.resource.data.visitorUid == request.auth.uid &&
+                       request.resource.data.visitorEmail == request.auth.token.email &&
+                       request.resource.data.status == 'pending' &&
+                       request.resource.data.visitorAgreed == true &&
+                       request.resource.data.ownerAgreed == false &&
                        request.resource.data.lastSender == 'visitor' &&
+                       request.resource.data.lastMessage == request.resource.data.requestNote &&
+                       request.resource.data.acceptedAt == null &&
                        request.resource.data.unreadByOwner == true &&
                        request.resource.data.unreadByVisitor == false &&
+                       request.resource.data.visitorLastReadAt == request.time &&
+                       request.resource.data.ownerLastReadAt == null &&
                        request.resource.data.createdAt == request.time &&
                        request.resource.data.updatedAt == request.time;
 
-      // Both actors are validated against the full schema and immutable fields
+      // Both actors are validated against the full schema, immutable fields,
+      // and exact allowed state/field transitions
       allow update: if isValidConversation(request.resource.data) &&
                        areImmutableFieldsUnchanged([
                          'visitorUid',
                          'visitorName',
                          'visitorEmail',
+                         'requestNote',
+                         'visitorAgreed',
                          'createdAt'
                        ]) &&
                        (
-                         (isOwner() && (isOwnerSendUpdate() || isOwnerMarkReadUpdate())) ||
-                         (isVisitor(convId) && (isVisitorSendUpdate() || isVisitorMarkReadUpdate()))
+                         (isOwner() && (
+                           isOwnerAcceptUpdate() ||
+                           isOwnerDeclineUpdate() ||
+                           isOwnerSendUpdate() ||
+                           isOwnerMarkReadUpdate()
+                         )) ||
+                         (isVerifiedVisitor(convId) && (
+                           isVisitorSendUpdate() ||
+                           isVisitorMarkReadUpdate()
+                         ))
                        );
 
-      // Only the verified owner may delete conversations (e.g., spam cleanup)
-      allow delete: if isOwner();
+      // Owner may delete any thread; visitor may withdraw only their own
+      // pending request
+      allow delete: if isOwner() ||
+                       (isVerifiedVisitor(convId) && resource.data.status == 'pending');
 
       // -------------------------------------------------------------
-      // Messages Subcollection (Append-Only)
+      // Messages Subcollection (Append-Only; Locked Until Mutual Consent)
       // -------------------------------------------------------------
       match /messages/{msgId} {
-        // Only the verified owner or the owning visitor may read/list messages
-        allow read: if isOwner() || isVisitor(convId);
+        // Only the verified owner or the owning verified visitor may read/list
+        allow read: if isOwner() || isVerifiedVisitor(convId);
 
-        // Messages require strict schema, matching senderUid, server timestamp,
-        // an existing parent conversation, and role-matched sender authorization
-        allow create: if isAuthenticated() &&
+        // Messages strictly require verified-email auth, full schema,
+        // matching senderUid, server timestamp, role-matched authorization,
+        // and an already mutually accepted parent conversation
+        allow create: if hasVerifiedEmail() &&
                          isValidMessage(request.resource.data) &&
                          request.resource.data.senderUid == request.auth.uid &&
                          request.resource.data.createdAt == request.time &&
-                         parentConversationExists(convId) &&
                          (
                            (isOwner() && request.resource.data.senderRole == 'owner') ||
-                           (isVisitor(convId) && request.resource.data.senderRole == 'visitor')
-                         );
+                           (isVerifiedVisitor(convId) && request.resource.data.senderRole == 'visitor')
+                         ) &&
+                         isMutuallyAccepted(convId);
 
         // Append-only log: no one may edit existing messages
         allow update: if false;
 
-        // Only the verified owner may delete messages when removing spam threads
+        // Only the verified owner may delete messages
         allow delete: if isOwner();
       }
     }
