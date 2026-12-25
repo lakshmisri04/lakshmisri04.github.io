@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description" content="Personal website and resume of Somadula Lakshmi Sri Raja Rajeswari — B.Tech Information Technology student at Vishnu Institute of Technology, Bhimavaram." />
   <meta name="author" content="Somadula Lakshmi Sri Raja Rajeswari" />
-  <meta name="theme-color" content="#faf8f4" id="themeColorMeta" />
+  <meta name="theme-color" content="#14234a" id="themeColorMeta" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="Somadula Lakshmi Sri Raja Rajeswari" />
   <meta property="og:description" content="B.Tech Information Technology student, hands-on learner, and creative thinker interested in technology, mythology, and history." />
@@ -322,10 +322,69 @@
               </a>
             </li>
           </ul>
+
+          <!-- Private Message Box -->
+          <div class="private-message" id="privateMessage">
+            <div class="private-message-header">
+              <h4 class="private-message-title">Send a Private Message</h4>
+              <p class="private-message-note">
+                <svg class="lock-icon" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="7" width="10" height="7" rx="1.2"></rect>
+                  <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"></path>
+                </svg>
+                Delivered privately to my personal inbox only &mdash; no other visitor can view your message.
+              </p>
+            </div>
+
+            <form class="message-form" id="privateMessageForm" novalidate>
+              <div class="form-grid">
+                <div class="form-field">
+                  <label for="msgName">Your Name</label>
+                  <input type="text" id="msgName" name="name" placeholder="Enter your name" maxlength="100" required autocomplete="name" />
+                </div>
+                <div class="form-field">
+                  <label for="msgEmail">Your Email <span class="label-optional">(optional, for a reply)</span></label>
+                  <input type="email" id="msgEmail" name="email" placeholder="you@example.com" maxlength="150" autocomplete="email" />
+                </div>
+              </div>
+
+              <div class="form-field">
+                <div class="label-row">
+                  <label for="msgBody">Private Message</label>
+                  <span class="char-count" id="msgCharCount">0 / 2000</span>
+                </div>
+                <textarea id="msgBody" name="message" rows="4" placeholder="Write a note, question, or opportunity — only I will read this..." maxlength="2000" required></textarea>
+              </div>
+
+              <!-- Spam honeypot (hidden from real visitors) -->
+              <div class="hp-field" aria-hidden="true">
+                <label for="msgHoney">Leave this empty</label>
+                <input type="text" id="msgHoney" name="_honey" tabindex="-1" autocomplete="off" />
+              </div>
+
+              <input type="hidden" name="_subject" value="New private message from your personal website" />
+              <input type="hidden" name="_template" value="table" />
+              <input type="hidden" name="_captcha" value="false" />
+
+              <div class="form-actions">
+                <button type="submit" class="btn-editorial btn-primary" id="msgSubmitBtn">Send Privately</button>
+                <p class="form-status" id="msgStatus" role="status" aria-live="polite"></p>
+              </div>
+            </form>
+          </div>
         </div>
       </div>
     </section>
   </main>
+
+  <!-- Subtle Floating Shortcut to Private Message Box -->
+  <a href="#privateMessage" class="floating-msg-btn" id="floatingMsgBtn" aria-label="Send a private message">
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="2" y="3.5" width="12" height="9" rx="1.2"></rect>
+      <path d="M2.5 4.2 8 8.3l5.5-4.1"></path>
+    </svg>
+    <span>Message Me</span>
+  </a>
 
   <footer class="site-footer">
     <div class="container footer-inner">
