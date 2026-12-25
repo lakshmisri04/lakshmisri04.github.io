@@ -1,0 +1,281 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Firebase Project: lakshmisri-portfolio
+// Application: Personal portfolio private 2-way visitor-to-owner chat
+//
+// Authentication:
+//   - Owner (sole admin): Verified Firebase Auth email matching
+//     'lakshmisri.somadula@gmail.com' with email_verified == true.
+//   - Visitors: Firebase Anonymous Auth (request.auth != null). Each visitor
+//     owns strictly one conversation where convId == request.auth.uid.
+//
+// Collection: conversations/{convId}
+// Document ID: Visitor's Firebase Auth UID (convId == visitorUid)
+// Fields:
+//   - visitorUid: string (required, 1..128 chars, equals convId/auth.uid on
+//       create, immutable on update)
+//   - visitorName: string (required, 1..100 chars, immutable on update)
+//   - visitorEmail: string (optional, 0..150 chars, empty string or valid
+//       email format, immutable on update)
+//   - lastMessage: string (required, 1..2000 chars)
+//   - lastSender: string (required, enum: 'visitor' | 'owner')
+//   - createdAt: timestamp (required, equals request.time on create,
+//       immutable on update)
+//   - updatedAt: timestamp (required, equals request.time on create and on
+//       message-send updates; unchanged when only marking read)
+//   - unreadByOwner: bool (required)
+//   - unreadByVisitor: bool (required)
+//
+// Subcollection: conversations/{convId}/messages/{msgId}
+// Document ID: Auto-generated message ID
+// Append-only message log (updates denied for everyone; deletes owner-only).
+// Fields:
+//   - senderRole: string (required, enum: 'visitor' | 'owner')
+//   - senderUid: string (required, 1..128 chars, equals request.auth.uid)
+//   - text: string (required, 1..2000 chars)
+//   - createdAt: timestamp (required, equals request.time)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the caller is authenticated (anonymous or verified account)
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the caller is the sole verified portfolio owner
+    // Note: Guards map key presence so anonymous tokens evaluate cleanly to false
+    function isOwner() {
+      return isAuthenticated() &&
+             'email' in request.auth.token &&
+             request.auth.token.email == 'lakshmisri.somadula@gmail.com' &&
+             'email_verified' in request.auth.token &&
+             request.auth.token.email_verified == true;
+    }
+
+    // Check if the caller is the visitor who owns the given conversation ID
+    function isVisitor(convId) {
+      return isAuthenticated() && request.auth.uid == convId;
+    }
+
+    // Validate email format (standard RFC-style local@domain.tld)
+    function isValidEmail(email) {
+      return email is string &&
+             email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // Validate an optional email field (may be omitted, empty string, or valid email)
+    function isValidOptionalEmail(data, field, maxLen) {
+      return !(field in data) ||
+             (data[field] is string &&
+              data[field].size() <= maxLen &&
+              (data[field].size() == 0 || isValidEmail(data[field])));
+    }
+
+    // Ensure specified fields have not been added, modified, or deleted on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Ensure the parent conversation document exists after this write completes.
+    // Using existsAfter() permits both sequential writes and atomic writeBatch
+    // creation of the conversation + first message, while blocking orphaned
+    // messages and messages written during a batch that deletes the parent.
+    function parentConversationExists(convId) {
+      return existsAfter(/databases/$(database)/documents/conversations/$(convId));
+    }
+
+    // ===============================================================
+    // Domain Validators (Called on BOTH create and update)
+    // ===============================================================
+
+    function isValidConversation(data) {
+      let requiredFields = [
+        'visitorUid',
+        'visitorName',
+        'lastMessage',
+        'lastSender',
+        'createdAt',
+        'updatedAt',
+        'unreadByOwner',
+        'unreadByVisitor'
+      ];
+      let allowedFields = [
+        'visitorUid',
+        'visitorName',
+        'visitorEmail',
+        'lastMessage',
+        'lastSender',
+        'createdAt',
+        'updatedAt',
+        'unreadByOwner',
+        'unreadByVisitor'
+      ];
+      return data.keys().hasAll(requiredFields) &&
+             data.keys().hasOnly(allowedFields) &&
+             data.visitorUid is string &&
+             data.visitorUid.size() >= 1 &&
+             data.visitorUid.size() <= 128 &&
+             data.visitorName is string &&
+             data.visitorName.size() >= 1 &&
+             data.visitorName.size() <= 100 &&
+             isValidOptionalEmail(data, 'visitorEmail', 150) &&
+             data.lastMessage is string &&
+             data.lastMessage.size() >= 1 &&
+             data.lastMessage.size() <= 2000 &&
+             data.lastSender in ['visitor', 'owner'] &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp &&
+             data.unreadByOwner is bool &&
+             data.unreadByVisitor is bool;
+    }
+
+    function isValidMessage(data) {
+      let requiredFields = [
+        'senderRole',
+        'senderUid',
+        'text',
+        'createdAt'
+      ];
+      return data.keys().hasAll(requiredFields) &&
+             data.keys().hasOnly(requiredFields) &&
+             data.senderRole in ['visitor', 'owner'] &&
+             data.senderUid is string &&
+             data.senderUid.size() >= 1 &&
+             data.senderUid.size() <= 128 &&
+             data.text is string &&
+             data.text.size() >= 1 &&
+             data.text.size() <= 2000 &&
+             data.createdAt is timestamp;
+    }
+
+    // ===============================================================
+    // Update Transition Validators
+    // ===============================================================
+
+    // Owner sending a reply and updating preview / timestamp / read flags
+    function isOwnerSendUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+               'lastMessage',
+               'lastSender',
+               'updatedAt',
+               'unreadByOwner',
+               'unreadByVisitor'
+             ]) &&
+             request.resource.data.lastSender == 'owner' &&
+             request.resource.data.updatedAt == request.time &&
+             request.resource.data.unreadByOwner == false &&
+             request.resource.data.unreadByVisitor == true;
+    }
+
+    // Owner clearing unreadByOwner without changing message metadata
+    function isOwnerMarkReadUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+               'unreadByOwner'
+             ]) &&
+             request.resource.data.unreadByOwner == false;
+    }
+
+    // Visitor sending a follow-up message (unreadByVisitor must remain unchanged)
+    function isVisitorSendUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+               'lastMessage',
+               'lastSender',
+               'updatedAt',
+               'unreadByOwner'
+             ]) &&
+             request.resource.data.lastSender == 'visitor' &&
+             request.resource.data.updatedAt == request.time &&
+             request.resource.data.unreadByOwner == true;
+    }
+
+    // Visitor clearing only their own unread indicator
+    function isVisitorMarkReadUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+               'unreadByVisitor'
+             ]) &&
+             request.resource.data.unreadByVisitor == false;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /conversations/{convId} {
+      // Only the verified owner or the owning visitor may fetch a conversation
+      allow get: if isOwner() || isVisitor(convId);
+
+      // Only the verified owner may list/query conversations (prevents PII leaks)
+      allow list: if isOwner();
+
+      // Visitor creates strictly their own conversation with initial visitor state
+      allow create: if isVisitor(convId) &&
+                       isValidConversation(request.resource.data) &&
+                       request.resource.data.visitorUid == request.auth.uid &&
+                       request.resource.data.lastSender == 'visitor' &&
+                       request.resource.data.unreadByOwner == true &&
+                       request.resource.data.unreadByVisitor == false &&
+                       request.resource.data.createdAt == request.time &&
+                       request.resource.data.updatedAt == request.time;
+
+      // Both actors are validated against the full schema and immutable fields
+      allow update: if isValidConversation(request.resource.data) &&
+                       areImmutableFieldsUnchanged([
+                         'visitorUid',
+                         'visitorName',
+                         'visitorEmail',
+                         'createdAt'
+                       ]) &&
+                       (
+                         (isOwner() && (isOwnerSendUpdate() || isOwnerMarkReadUpdate())) ||
+                         (isVisitor(convId) && (isVisitorSendUpdate() || isVisitorMarkReadUpdate()))
+                       );
+
+      // Only the verified owner may delete conversations (e.g., spam cleanup)
+      allow delete: if isOwner();
+
+      // -------------------------------------------------------------
+      // Messages Subcollection (Append-Only)
+      // -------------------------------------------------------------
+      match /messages/{msgId} {
+        // Only the verified owner or the owning visitor may read/list messages
+        allow read: if isOwner() || isVisitor(convId);
+
+        // Messages require strict schema, matching senderUid, server timestamp,
+        // an existing parent conversation, and role-matched sender authorization
+        allow create: if isAuthenticated() &&
+                         isValidMessage(request.resource.data) &&
+                         request.resource.data.senderUid == request.auth.uid &&
+                         request.resource.data.createdAt == request.time &&
+                         parentConversationExists(convId) &&
+                         (
+                           (isOwner() && request.resource.data.senderRole == 'owner') ||
+                           (isVisitor(convId) && request.resource.data.senderRole == 'visitor')
+                         );
+
+        // Append-only log: no one may edit existing messages
+        allow update: if false;
+
+        // Only the verified owner may delete messages when removing spam threads
+        allow delete: if isOwner();
+      }
+    }
+
+    // ===============================================================
+    // Default Deny-All Fallback
+    // ===============================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
