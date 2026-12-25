@@ -2,34 +2,30 @@
 
 Personal website and printable resume of **Somadula Lakshmi Sri Raja Rajeswari** — B.Tech Information Technology student at Vishnu Institute of Technology, Bhimavaram.
 
-Designed in a **classic minimal** editorial style using a **Burgundy Red & Royal Blue** palette across light *Paper* and midnight-royal *Ink* reading modes, with a dedicated A4 print layout and a full-stack **Firebase** real-time 2-way private chat.
+Designed in a **classic minimal** editorial style using a **Burgundy Red & Royal Blue** palette across light *Paper* and midnight-royal *Ink* reading modes, with a dedicated A4 print layout and a full-stack **Firebase** verified-email mutual-consent **WhatsApp-style private chat**.
 
-## Files
+## Separate Interfaces
 
-- `index.html` — Portfolio, resume, contact links, and visitor private 2-way chat panel
-- `admin.html` & `admin.js` — Owner-only Private Inbox dashboard (protected by Firebase Auth + Firestore Security Rules)
-- `chat.js` — Visitor real-time chat client using Firebase Anonymous Auth + Cloud Firestore
-- `firebase-config.js` — Shared Firebase v11 modular Web SDK initialization (`lakshmisri-portfolio`)
-- `firestore.rules` — Strict server-side Cloud Firestore Security Rules
-- `firebase.json` & `.firebaserc` — Firebase CLI configuration
-- `styles.css` — Classical Burgundy Red & Royal Blue design tokens, responsive layout, chat/inbox UI, light/dark themes, and print styles
-- `script.js` — Theme switcher, scroll-spy navigation, scroll reveals, copy buttons, and print action
-- `favicon.svg` — Royal blue & burgundy `L.S.` monogram tab icon
-- `.nojekyll` — Ensures GitHub Pages serves static files cleanly
+- **Public Visitor Interface (`index.html`):** Visitors view your profile, interests, resume, and contact details. To message you, they must sign in with a **verified email** (Google Sign-In, passwordless one-time **Email Link**, or Email/Password + verification link), submit a chat request, and agree to private chat terms. **Only after you accept** does the WhatsApp-style private chat unlock.
+- **Owner Workspace (`admin.html`):** Completely separate dashboard strictly locked to **`lakshmisri.somadula@gmail.com`** with 3 live tabs:
+  1. **Private Chats** — Accepted WhatsApp-style 2-way conversations (date dividers, `✓`/`✓✓` read receipts, reply quotes, end/delete thread)
+  2. **Message Requests** — Review verified visitors asking to chat and click **Accept & Start Chat** or **Decline**
+  3. **Profile Views** — Verified visitors who signed in and viewed your profile (name, email, view count, last seen, status)
 
 ## Firebase One-Time Setup (`lakshmisri-portfolio`)
 
 1. **Enable Authentication providers** (*Build → Authentication → Sign-in method*):
-   - Enable **Anonymous** (for isolated private visitor threads)
-   - Enable **Google** and/or **Email/Password** (for your owner login at `admin.html`)
+   - Enable **Google** *(instant verified login)*
+   - Enable **Email/Password** AND toggle **Email link (passwordless sign-in)** *(for one-time email sign-in links + account verification)*
+   - *(Anonymous sign-in is **not** needed and can stay disabled.)*
 2. **Authorized Domains** (*Authentication → Settings → Authorized domains*):
    - Add **`lakshmisri04.github.io`** (no `https://`)
 3. **Create Cloud Firestore Database** (*Build → Firestore Database → Create database*):
    - Choose your closest location (e.g. `asia-south1` Mumbai) in **Production mode**
 4. **Publish Security Rules** (*Firestore Database → Rules*):
    - Paste the contents of **`firestore.rules`** and click **Publish**
-5. **Sign into your Private Inbox**:
-   - Visit `https://lakshmisri04.github.io/admin.html` and sign in with **`lakshmisri.somadula@gmail.com`** (Google Sign-In is verified automatically; Email/Password sends a quick verification email).
+5. **Open Your Owner Workspace**:
+   - Visit `https://lakshmisri04.github.io/admin.html` and sign in with **`lakshmisri.somadula@gmail.com`**.
 
 ## Edit & Preview in VS Code
 
