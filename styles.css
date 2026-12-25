@@ -1,21 +1,25 @@
 /* ==========================================================================
    Classic Minimal Personal Website
-   Palette: Warm Ivory Paper / Ink Charcoal / Antique Bronze
+   Palette: Classical Burgundy Red & Royal Blue on Warm Ivory Paper
    Typography: Cormorant Garamond (editorial serif) + Inter (clean sans)
    ========================================================================== */
 
 :root {
   color-scheme: light;
-  --bg: #faf8f4;
-  --bg-tinted: #f2ede4;
+  --bg: #f9f6f1;
+  --bg-tinted: #f1ece4;
   --surface: #fffdf9;
-  --ink: #1c1a17;
-  --ink-soft: #4e4941;
-  --ink-muted: #726c62;
-  --rule: #dbd4c8;
-  --rule-strong: #c4baaa;
-  --accent: #7a5837;
-  --accent-hover: #5c4026;
+  --ink: #14234a;
+  --ink-soft: #2a385c;
+  --ink-muted: #5c6478;
+  --rule: #d8d0c7;
+  --rule-strong: #b9a8a0;
+  --accent: #721b2d;
+  --accent-hover: #541220;
+  --royal: #1d3c80;
+  --royal-hover: #142b5e;
+  --status-ok: #1d3c80;
+  --status-err: #721b2d;
 
   --font-serif: "Cormorant Garamond", Georgia, "Times New Roman", serif;
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -26,16 +30,20 @@
 
 html[data-theme="ink"] {
   color-scheme: dark;
-  --bg: #161513;
-  --bg-tinted: #1e1c19;
-  --surface: #221f1c;
-  --ink: #f1ece3;
-  --ink-soft: #c9c1b5;
-  --ink-muted: #9a9285;
-  --rule: #34302a;
-  --rule-strong: #4a443c;
-  --accent: #cfa67b;
-  --accent-hover: #e2bf99;
+  --bg: #0e172c;
+  --bg-tinted: #131f3b;
+  --surface: #182748;
+  --ink: #f5efe6;
+  --ink-soft: #cdd4e3;
+  --ink-muted: #96a3be;
+  --rule: #2a3a5e;
+  --rule-strong: #3e5078;
+  --accent: #d47486;
+  --accent-hover: #e699a8;
+  --royal: #82a6f5;
+  --royal-hover: #a4bff8;
+  --status-ok: #82a6f5;
+  --status-err: #e699a8;
 }
 
 /* Reset & Base */
@@ -114,9 +122,9 @@ button {
   position: fixed;
   top: 0;
   left: 0;
-  height: 2px;
+  height: 3px;
   width: 0%;
-  background-color: var(--accent);
+  background: linear-gradient(90deg, var(--accent), var(--royal));
   z-index: 120;
   transition: width 0.08s linear;
 }
@@ -127,9 +135,10 @@ button {
   top: 0;
   z-index: 100;
   height: var(--header-h);
-  background-color: color-mix(in srgb, var(--bg) 92%, transparent);
+  background-color: color-mix(in srgb, var(--bg) 93%, transparent);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
+  border-top: 2px solid var(--accent);
   border-bottom: 1px solid transparent;
   transition: border-color 0.25s ease, background-color 0.3s ease;
 }
@@ -148,10 +157,12 @@ button {
 
 .monogram {
   font-family: var(--font-serif);
-  font-size: 1.4rem;
+  font-size: 1.45rem;
   font-weight: 600;
   letter-spacing: 0.06em;
-  color: var(--ink);
+  color: var(--royal);
+  border-bottom: 1.5px solid var(--accent);
+  line-height: 1.1;
 }
 
 .site-nav {
@@ -329,25 +340,43 @@ button {
 }
 
 .btn-primary {
-  background-color: var(--ink);
-  color: var(--bg);
-  border: 1px solid var(--ink);
+  background-color: var(--royal);
+  color: #f9f6f1;
+  border: 1px solid var(--royal);
+}
+
+html[data-theme="ink"] .btn-primary {
+  color: #0e172c;
 }
 
 .btn-primary:hover {
   background-color: var(--accent);
   border-color: var(--accent);
-  color: #faf8f4;
+  color: #f9f6f1;
+}
+
+html[data-theme="ink"] .btn-primary:hover {
+  color: #0e172c;
+}
+
+.btn-primary:disabled {
+  opacity: 0.65;
+  cursor: wait;
 }
 
 .btn-secondary {
-  border: 1px solid var(--rule-strong);
-  color: var(--ink);
+  border: 1px solid var(--accent);
+  color: var(--accent);
 }
 
 .btn-secondary:hover {
+  background-color: var(--accent);
   border-color: var(--accent);
-  color: var(--accent);
+  color: #f9f6f1;
+}
+
+html[data-theme="ink"] .btn-secondary:hover {
+  color: #0e172c;
 }
 
 /* Editorial Sections */
@@ -716,6 +745,203 @@ button {
   border-color: var(--accent);
 }
 
+/* Private Message Box */
+.private-message {
+  margin-top: 56px;
+  padding-top: 44px;
+  border-top: 1px solid var(--rule-strong);
+  scroll-margin-top: calc(var(--header-h) + 24px);
+}
+
+.private-message-header {
+  margin-bottom: 28px;
+}
+
+.private-message-title {
+  font-family: var(--font-serif);
+  font-size: clamp(1.6rem, 3vw, 2.05rem);
+  font-weight: 500;
+  color: var(--ink);
+  margin-bottom: 8px;
+}
+
+.private-message-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.86rem;
+  color: var(--ink-muted);
+  line-height: 1.5;
+}
+
+.lock-icon {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.message-form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 32px;
+  background-color: var(--surface);
+  border: 1px solid var(--rule-strong);
+  border-top: 2.5px solid var(--royal);
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.form-field label {
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.label-optional {
+  text-transform: none;
+  letter-spacing: 0.02em;
+  font-weight: 300;
+  color: var(--ink-muted);
+}
+
+.char-count {
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.form-field input,
+.form-field textarea {
+  width: 100%;
+  padding: 12px 14px;
+  background-color: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--rule-strong);
+  border-radius: 0;
+  font-family: var(--font-sans);
+  font-size: 0.94rem;
+  font-weight: 300;
+  line-height: 1.55;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.form-field input::placeholder,
+.form-field textarea::placeholder {
+  color: var(--ink-muted);
+  opacity: 0.8;
+}
+
+.form-field input:focus,
+.form-field textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.form-field textarea {
+  resize: vertical;
+  min-height: 120px;
+}
+
+/* Honeypot anti-spam field */
+.hp-field {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.form-actions {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.form-status {
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.form-status.is-success {
+  color: var(--status-ok);
+  font-weight: 400;
+}
+
+.form-status.is-error {
+  color: var(--status-err);
+}
+
+.form-status a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: var(--accent);
+}
+
+/* Floating Private Message Shortcut */
+.floating-msg-btn {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 95;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 18px;
+  background-color: var(--royal);
+  color: #f9f6f1;
+  border: 1px solid var(--accent);
+  font-size: 0.72rem;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  box-shadow: 0 8px 24px rgba(20, 35, 74, 0.16);
+  transition: background-color 0.25s ease, transform 0.25s ease, opacity 0.25s ease;
+}
+
+html[data-theme="ink"] .floating-msg-btn {
+  background-color: var(--accent);
+  color: #0e172c;
+  border-color: var(--royal);
+}
+
+.floating-msg-btn:hover {
+  background-color: var(--accent);
+  color: #f9f6f1;
+  transform: translateY(-2px);
+}
+
+html[data-theme="ink"] .floating-msg-btn:hover {
+  background-color: var(--royal);
+  color: #0e172c;
+}
+
+.floating-msg-btn.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(8px);
+}
+
 /* Footer */
 .site-footer {
   padding: 36px 0;
@@ -861,8 +1087,19 @@ button {
   .facts-grid,
   .curiosity-grid,
   .achievement-list,
-  .skills-columns {
+  .skills-columns,
+  .form-grid {
     grid-template-columns: 1fr;
+  }
+
+  .message-form {
+    padding: 22px 18px;
+  }
+
+  .floating-msg-btn {
+    right: 16px;
+    bottom: 16px;
+    padding: 10px 14px;
   }
 
   .timeline-row {
@@ -912,7 +1149,9 @@ button {
   #curiosities,
   #contact,
   .site-footer,
-  .section-meta {
+  .section-meta,
+  .floating-msg-btn,
+  .skip-link {
     display: none !important;
   }
 
