@@ -1,56 +1,136 @@
-// Visitor-side real-time 2-way Private Chat (Cloud Firestore + Anonymous Auth)
-// Each visitor receives a private conversation keyed by their own Auth UID.
-// Security rules prevent any visitor from listing or reading another conversation.
+// Visitor Interface: Verified Email Auth + Profile View Tracking + Mutual-Consent WhatsApp Chat
+// Visitors can ONLY read her profile until they sign in with a verified email
+// (Google Sign-In, Passwordless Email Link, or Email/Password + Verification Link).
+// Private messaging unlocks ONLY after BOTH visitor agrees AND owner accepts!
 
 import {
+  GoogleAuthProvider,
+  createUserWithEmailAndPassword,
+  isSignInWithEmailLink,
   onAuthStateChanged,
-  signInAnonymously
+  reload,
+  sendEmailVerification,
+  sendSignInLinkToEmail,
+  signInWithEmailAndPassword,
+  signInWithEmailLink,
+  signInWithPopup,
+  signOut,
+  updateProfile
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   onSnapshot,
   orderBy,
   query,
   serverTimestamp,
+  setDoc,
   updateDoc,
   writeBatch
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import {
+  EMAIL_LINK_STORAGE_KEY,
+  OWNER_EMAIL,
   auth,
   db,
-  OWNER_EMAIL,
-  formatTime,
+  formatClock,
+  formatDateHeading,
+  formatFullDateTime,
   isOwnerUser,
-  persistenceReady
+  isVerifiedVisitorUser,
+  persistenceReady,
+  sameCalendarDay,
+  toMillis,
+  truncateText
 } from "./firebase-config.js";
 
-const startForm = document.getElementById("privateChatStartForm");
-const startName = document.getElementById("chatName");
-const startEmail = document.getElementById("chatEmail");
-const startBody = document.getElementById("chatMessage");
-const startHoney = document.getElementById("chatHoney");
-const startCharCount = document.getElementById("chatCharCount");
-const startSubmitBtn = document.getElementById("chatStartBtn");
-const startStatus = document.getElementById("chatStartStatus");
+// Views
+const authGateView = document.getElementById("chatAuthGate");
+const verifyView = document.getElementById("chatVerifyView");
+const ownerNoticeView = document.getElementById("chatOwnerNotice");
+const requestView = document.getElementById("chatRequestView");
+const pendingView = document.getElementById("chatPendingView");
+const declinedView = document.getElementById("chatDeclinedView");
+const waThreadView = document.getElementById("chatThreadPanel");
 
-const ownerNotice = document.getElementById("chatOwnerNotice");
-const threadPanel = document.getElementById("chatThreadPanel");
-const threadVisitorLabel = document.getElementById("chatThreadVisitor");
-const threadBadge = document.getElementById("chatThreadBadge");
-const messagesContainer = document.getElementById("chatMessages");
-const replyForm = document.getElementById("chatReplyForm");
-const replyInput = document.getElementById("chatReplyInput");
-const replyBtn = document.getElementById("chatReplyBtn");
-const replyStatus = document.getElementById("chatReplyStatus");
+// Auth tabs & forms
+const authTabs = Array.from(document.querySelectorAll("[data-auth-tab]"));
+const emailLinkPane = document.getElementById("authPaneEmailLink");
+const passwordPane = document.getElementById("authPanePassword");
+const googleBtn = document.getElementById("visitorGoogleBtn");
+const emailLinkForm = document.getElementById("visitorEmailLinkForm");
+const emailLinkInput = document.getElementById("visitorLinkEmail");
+const emailLinkBtn = document.getElementById("visitorEmailLinkBtn");
+const passwordForm = document.getElementById("visitorPasswordForm");
+const pwdEmailInput = document.getElementById("visitorPwdEmail");
+const pwdInput = document.getElementById("visitorPwd");
+const pwdNameInput = document.getElementById("visitorPwdName");
+const pwdSignInBtn = document.getElementById("visitorPwdSignInBtn");
+const pwdSignUpBtn = document.getElementById("visitorPwdSignUpBtn");
+const authStatus = document.getElementById("visitorAuthStatus");
+
+// Verify view
+const verifyEmailLabel = document.getElementById("visitorVerifyEmail");
+const sendVerifyBtn = document.getElementById("visitorSendVerifyBtn");
+const refreshVerifyBtn = document.getElementById("visitorRefreshVerifyBtn");
+const verifySignOutBtn = document.getElementById("visitorVerifySignOutBtn");
+const verifyStatus = document.getElementById("visitorVerifyStatus");
+
+// Request view
+const reqUserEmail = document.getElementById("reqUserEmail");
+const reqForm = document.getElementById("chatRequestForm");
+const reqName = document.getElementById("reqName");
+const reqNote = document.getElementById("reqNote");
+const reqNoteCount = document.getElementById("reqNoteCount");
+const reqAgree = document.getElementById("reqAgree");
+const reqSubmitBtn = document.getElementById("reqSubmitBtn");
+const reqStatus = document.getElementById("reqStatus");
+const reqSignOutBtn = document.getElementById("reqSignOutBtn");
+
+// Pending & declined views
+const pendingNoteText = document.getElementById("pendingNoteText");
+const pendingSentTime = document.getElementById("pendingSentTime");
+const withdrawReqBtn = document.getElementById("withdrawReqBtn");
+const pendingSignOutBtn = document.getElementById("pendingSignOutBtn");
+const pendingStatus = document.getElementById("pendingStatus");
+const declinedSignOutBtn = document.getElementById("declinedSignOutBtn");
+
+// WhatsApp thread view
+const waOwnerStatus = document.getElementById("waOwnerStatus");
+const waVisitorBadge = document.getElementById("chatThreadBadge");
+const waMessages = document.getElementById("chatMessages");
+const waQuoteBar = document.getElementById("waQuoteBar");
+const waQuoteSender = document.getElementById("waQuoteSender");
+const waQuoteText = document.getElementById("waQuoteText");
+const waQuoteCancel = document.getElementById("waQuoteCancel");
+const waReplyForm = document.getElementById("chatReplyForm");
+const waReplyInput = document.getElementById("chatReplyInput");
+const waReplyBtn = document.getElementById("chatReplyBtn");
+const waReplyStatus = document.getElementById("chatReplyStatus");
+const waSignOutBtn = document.getElementById("waSignOutBtn");
+
 const floatingMsgBtn = document.getElementById("floatingMsgBtn");
 const privateMessageSection = document.getElementById("privateMessage");
 
-let activeUid = null;
+let activeUser = null;
+let currentConvData = null;
 let unsubConv = null;
 let unsubMsgs = null;
-let currentConvData = null;
+let loggedViewUid = null;
+let replyTarget = null;
+let latestMsgDocs = [];
+
+function showView(name) {
+  if (authGateView) authGateView.hidden = name !== "auth";
+  if (verifyView) verifyView.hidden = name !== "verify";
+  if (ownerNoticeView) ownerNoticeView.hidden = name !== "owner";
+  if (requestView) requestView.hidden = name !== "request";
+  if (pendingView) pendingView.hidden = name !== "pending";
+  if (declinedView) declinedView.hidden = name !== "declined";
+  if (waThreadView) waThreadView.hidden = name !== "thread";
+}
 
 function setStatus(el, html, kind) {
   if (!el) return;
@@ -58,10 +138,10 @@ function setStatus(el, html, kind) {
   el.innerHTML = html;
 }
 
-function showView(view) {
-  if (startForm) startForm.hidden = view !== "start";
-  if (ownerNotice) ownerNotice.hidden = view !== "owner";
-  if (threadPanel) threadPanel.hidden = view !== "thread";
+function setPlainStatus(el, text, kind) {
+  if (!el) return;
+  el.className = "form-status" + (kind ? " " + kind : "");
+  el.textContent = text;
 }
 
 function stopListeners() {
@@ -73,348 +153,653 @@ function stopListeners() {
     unsubMsgs();
     unsubMsgs = null;
   }
+  latestMsgDocs = [];
 }
 
-function friendlyFirebaseError(err) {
+function clearQuote() {
+  replyTarget = null;
+  if (waQuoteBar) waQuoteBar.hidden = true;
+}
+
+function friendlyError(err) {
   const code = err && err.code ? err.code : "";
+  if (code === "auth/unauthorized-domain") {
+    return "This domain needs to be added under Firebase Console → Authentication → Settings → Authorized domains.";
+  }
   if (code === "auth/operation-not-allowed") {
-    return (
-      "Private chat is almost ready — Anonymous sign-in needs to be enabled in Firebase Console (Authentication → Sign-in method). Meanwhile, email me directly at " +
-      '<a href="mailto:' + OWNER_EMAIL + '">' + OWNER_EMAIL + "</a>."
-    );
+    return "This sign-in method isn't enabled yet in Firebase Console → Authentication → Sign-in method.";
+  }
+  if (code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found") {
+    return "Incorrect email or password. New here? Click Create Account.";
+  }
+  if (code === "auth/email-already-in-use") {
+    return "An account with this email already exists — click Sign In instead.";
+  }
+  if (code === "auth/weak-password") {
+    return "Please choose a password with at least 6 characters.";
+  }
+  if (code === "auth/popup-closed-by-user") {
+    return "Sign-in window was closed before finishing.";
+  }
+  if (code === "auth/invalid-email") {
+    return "Please enter a valid email address.";
   }
   if (code === "permission-denied") {
-    return (
-      "Private chat database rules are still being finalized. Please email me directly at " +
-      '<a href="mailto:' + OWNER_EMAIL + '">' + OWNER_EMAIL + "</a>."
-    );
+    return "Access denied by security rules. Make sure your email is verified and the chat request is accepted.";
   }
-  if (code === "unavailable" || code === "failed-precondition") {
-    return (
-      "Could not reach the private chat database right now. Please try again shortly or email " +
-      '<a href="mailto:' + OWNER_EMAIL + '">' + OWNER_EMAIL + "</a>."
-    );
-  }
-  return (
-    "Could not send your message right now. You can also email me privately at " +
-    '<a href="mailto:' + OWNER_EMAIL + '">' + OWNER_EMAIL + "</a>."
-  );
+  return (err && err.message) || "Something went wrong. Please try again.";
 }
 
-function renderMessages(docs) {
-  if (!messagesContainer) return;
-  messagesContainer.innerHTML = "";
+// Record verified visitor profile view (so owner sees who viewed her profile!)
+async function recordProfileView(user) {
+  if (!isVerifiedVisitorUser(user) || loggedViewUid === user.uid) return;
+  loggedViewUid = user.uid;
 
-  if (!docs.length) {
+  const viewRef = doc(db, "profileViews", user.uid);
+  const displayName = (user.displayName || user.email.split("@")[0] || "Visitor").slice(0, 100);
+
+  try {
+    const snap = await getDoc(viewRef);
+    if (!snap.exists()) {
+      await setDoc(viewRef, {
+        viewerUid: user.uid,
+        displayName: displayName,
+        email: user.email,
+        firstViewedAt: serverTimestamp(),
+        lastViewedAt: serverTimestamp(),
+        viewCount: 1
+      });
+    } else {
+      const prevCount = Number(snap.data().viewCount) || 1;
+      await updateDoc(viewRef, {
+        displayName: displayName,
+        lastViewedAt: serverTimestamp(),
+        viewCount: prevCount + 1
+      });
+    }
+  } catch (err) {
+    // Non-blocking (profile viewing never breaks the site)
+    loggedViewUid = null;
+  }
+}
+
+// Render WhatsApp-style bubbles with date dividers, reply quotes & ✓ / ✓✓ ticks
+function renderMessages() {
+  if (!waMessages) return;
+  waMessages.innerHTML = "";
+
+  if (!latestMsgDocs.length) {
     const empty = document.createElement("p");
-    empty.className = "chat-empty-note";
-    empty.textContent = "No messages yet. Say hello below.";
-    messagesContainer.appendChild(empty);
+    empty.className = "wa-system-pill";
+    empty.textContent = "Chat accepted! Only you and Lakshmi Sri can see messages here.";
+    waMessages.appendChild(empty);
     return;
   }
 
-  docs.forEach(function (snap) {
-    const data = snap.data();
-    const isOwner = data.senderRole === "owner";
+  let prevTs = null;
+  const ownerReadMs = toMillis(currentConvData && currentConvData.ownerLastReadAt);
 
+  latestMsgDocs.forEach(function (snap) {
+    const data = snap.data();
+    if (!prevTs || !sameCalendarDay(prevTs, data.createdAt)) {
+      const divider = document.createElement("div");
+      divider.className = "wa-date-divider";
+      const pill = document.createElement("span");
+      pill.textContent = formatDateHeading(data.createdAt);
+      divider.appendChild(pill);
+      waMessages.appendChild(divider);
+    }
+    prevTs = data.createdAt;
+
+    const isMine = data.senderRole === "visitor";
     const row = document.createElement("div");
-    row.className = "chat-bubble-row " + (isOwner ? "is-owner" : "is-visitor");
+    row.className = "wa-row " + (isMine ? "is-outgoing" : "is-incoming");
 
     const bubble = document.createElement("div");
-    bubble.className = "chat-bubble";
+    bubble.className = "wa-bubble";
 
-    const meta = document.createElement("div");
-    meta.className = "chat-bubble-meta";
-    meta.textContent = (isOwner ? "Lakshmi Sri" : "You") + " · " + formatTime(data.createdAt);
+    if (data.replyToText) {
+      const quote = document.createElement("div");
+      quote.className = "wa-quote";
+      const qSender = document.createElement("span");
+      qSender.className = "wa-quote-sender";
+      qSender.textContent = data.replyToSender === "owner" ? "Lakshmi Sri" : "You";
+      const qBody = document.createElement("p");
+      qBody.textContent = data.replyToText;
+      quote.appendChild(qSender);
+      quote.appendChild(qBody);
+      bubble.appendChild(quote);
+    }
 
     const text = document.createElement("p");
-    text.className = "chat-bubble-text";
+    text.className = "wa-text";
     text.textContent = data.text || "";
-
-    bubble.appendChild(meta);
     bubble.appendChild(text);
+
+    const footer = document.createElement("div");
+    footer.className = "wa-meta";
+
+    const replyIconBtn = document.createElement("button");
+    replyIconBtn.type = "button";
+    replyIconBtn.className = "wa-reply-trigger";
+    replyIconBtn.title = "Reply to this message";
+    replyIconBtn.textContent = "↩";
+    replyIconBtn.addEventListener("click", function () {
+      replyTarget = {
+        sender: isMine ? "visitor" : "owner",
+        text: truncateText(data.text || "", 155)
+      };
+      if (waQuoteSender) {
+        waQuoteSender.textContent = replyTarget.sender === "owner" ? "Lakshmi Sri" : "You";
+      }
+      if (waQuoteText) waQuoteText.textContent = replyTarget.text;
+      if (waQuoteBar) waQuoteBar.hidden = false;
+      if (waReplyInput) waReplyInput.focus();
+    });
+    footer.appendChild(replyIconBtn);
+
+    const time = document.createElement("span");
+    time.textContent = formatClock(data.createdAt);
+    footer.appendChild(time);
+
+    if (isMine) {
+      const msgMs = toMillis(data.createdAt);
+      const isRead = msgMs > 0 && ownerReadMs >= msgMs;
+      const tick = document.createElement("span");
+      tick.className = "wa-tick" + (isRead ? " is-read" : "");
+      tick.title = isRead ? "Read" : "Sent";
+      tick.textContent = isRead ? "✓✓" : "✓";
+      footer.appendChild(tick);
+    }
+
+    bubble.appendChild(footer);
     row.appendChild(bubble);
-    messagesContainer.appendChild(row);
+    waMessages.appendChild(row);
   });
 
-  messagesContainer.scrollTop = messagesContainer.scrollHeight;
+  waMessages.scrollTop = waMessages.scrollHeight;
 }
 
-function attachConversationListeners(uid) {
-  stopListeners();
-  activeUid = uid;
-  const convRef = doc(db, "conversations", uid);
+function attachMessagesListener(uid) {
+  if (unsubMsgs) {
+    unsubMsgs();
+    unsubMsgs = null;
+  }
   const msgsQuery = query(
     collection(db, "conversations", uid, "messages"),
     orderBy("createdAt", "asc")
   );
+  unsubMsgs = onSnapshot(
+    msgsQuery,
+    function (snapshot) {
+      latestMsgDocs = snapshot.docs;
+      renderMessages();
+    },
+    function (err) {
+      setPlainStatus(waReplyStatus, friendlyError(err), "is-error");
+    }
+  );
+}
+
+function markVisitorReadIfVisible(uid) {
+  if (!currentConvData || !currentConvData.unreadByVisitor || !privateMessageSection) return;
+  const rect = privateMessageSection.getBoundingClientRect();
+  if (rect.top < window.innerHeight && rect.bottom > 0) {
+    updateDoc(doc(db, "conversations", uid), {
+      unreadByVisitor: false,
+      visitorLastReadAt: serverTimestamp()
+    }).catch(function () {});
+  }
+}
+
+function attachConversationListener(uid) {
+  stopListeners();
+  const convRef = doc(db, "conversations", uid);
 
   unsubConv = onSnapshot(
     convRef,
     function (snap) {
       if (!snap.exists()) {
         currentConvData = null;
-        stopListeners();
-        showView("start");
+        if (unsubMsgs) {
+          unsubMsgs();
+          unsubMsgs = null;
+        }
+        if (reqUserEmail && activeUser) reqUserEmail.textContent = activeUser.email || "";
+        if (reqName && activeUser && !reqName.value) {
+          reqName.value = activeUser.displayName || "";
+        }
+        showView("request");
         return;
       }
 
       currentConvData = snap.data();
+
+      if (currentConvData.status === "pending") {
+        if (unsubMsgs) {
+          unsubMsgs();
+          unsubMsgs = null;
+        }
+        if (pendingNoteText) pendingNoteText.textContent = currentConvData.requestNote || "";
+        if (pendingSentTime) pendingSentTime.textContent = formatFullDateTime(currentConvData.createdAt);
+        showView("pending");
+        return;
+      }
+
+      if (currentConvData.status === "declined") {
+        if (unsubMsgs) {
+          unsubMsgs();
+          unsubMsgs = null;
+        }
+        showView("declined");
+        return;
+      }
+
+      // Mutually accepted — unlock WhatsApp-style private chat!
       showView("thread");
-
-      if (threadVisitorLabel) {
-        threadVisitorLabel.textContent = currentConvData.visitorName || "Guest";
+      if (waOwnerStatus) waOwnerStatus.textContent = "Private · Both agreed";
+      if (waVisitorBadge) {
+        waVisitorBadge.textContent = currentConvData.unreadByVisitor ? "New reply" : "Active";
+        waVisitorBadge.hidden = !currentConvData.unreadByVisitor;
       }
 
-      if (threadBadge) {
-        if (currentConvData.unreadByVisitor) {
-          threadBadge.textContent = "New reply";
-          threadBadge.hidden = false;
-        } else if (currentConvData.lastSender === "visitor") {
-          threadBadge.textContent = "Awaiting reply";
-          threadBadge.hidden = false;
-        } else {
-          threadBadge.hidden = true;
-        }
+      if (!unsubMsgs) {
+        attachMessagesListener(uid);
+      } else {
+        // Re-render ticks whenever ownerLastReadAt updates
+        renderMessages();
       }
-
-      // Mark owner reply as read once visitor opens/sees the thread
-      if (currentConvData.unreadByVisitor && privateMessageSection) {
-        const rect = privateMessageSection.getBoundingClientRect();
-        const isVisible = rect.top < window.innerHeight && rect.bottom > 0;
-        if (isVisible) {
-          updateDoc(convRef, { unreadByVisitor: false }).catch(function () {
-            // Non-blocking
-          });
-        }
-      }
+      markVisitorReadIfVisible(uid);
     },
     function (err) {
-      setStatus(replyStatus, friendlyFirebaseError(err), "is-error");
-    }
-  );
-
-  unsubMsgs = onSnapshot(
-    msgsQuery,
-    function (snapshot) {
-      renderMessages(snapshot.docs);
-    },
-    function (err) {
-      setStatus(replyStatus, friendlyFirebaseError(err), "is-error");
+      setPlainStatus(reqStatus, friendlyError(err), "is-error");
     }
   );
 }
 
-// Clear unread badge when visitor scrolls the chat thread into view
+// Complete Email Link (passwordless one-time inbox link) sign-in if returning from email
+async function handleIncomingEmailLink() {
+  if (!isSignInWithEmailLink(auth, window.location.href)) return;
+  let email = window.localStorage.getItem(EMAIL_LINK_STORAGE_KEY);
+  if (!email) {
+    email = window.prompt("Confirm your email address to complete sign-in:");
+  }
+  if (!email) return;
+
+  try {
+    await persistenceReady;
+    await signInWithEmailLink(auth, email.trim(), window.location.href);
+    window.localStorage.removeItem(EMAIL_LINK_STORAGE_KEY);
+    // Clean sign-in query params out of the address bar
+    const cleanUrl = window.location.origin + window.location.pathname + "#privateMessage";
+    window.history.replaceState({}, document.title, cleanUrl);
+    if (privateMessageSection) {
+      privateMessageSection.scrollIntoView({ behavior: "smooth" });
+    }
+  } catch (err) {
+    setPlainStatus(authStatus, friendlyError(err), "is-error");
+  }
+}
+
+// Auth Tabs (Email Link vs Email & Password)
+authTabs.forEach(function (tab) {
+  tab.addEventListener("click", function () {
+    const mode = tab.getAttribute("data-auth-tab");
+    authTabs.forEach(function (t) {
+      t.classList.toggle("is-active", t === tab);
+    });
+    if (emailLinkPane) emailLinkPane.hidden = mode !== "email-link";
+    if (passwordPane) passwordPane.hidden = mode !== "password";
+    setPlainStatus(authStatus, "", "");
+  });
+});
+
+// Character counter for request intro note
+if (reqNote && reqNoteCount) {
+  const syncCount = function () {
+    reqNoteCount.textContent = reqNote.value.length + " / 500";
+  };
+  reqNote.addEventListener("input", syncCount);
+  syncCount();
+}
+
+// Floating button visibility + auto-mark read on scroll
 if (privateMessageSection && "IntersectionObserver" in window) {
-  const readObserver = new IntersectionObserver(
+  const obs = new IntersectionObserver(
     function (entries) {
       entries.forEach(function (entry) {
         if (floatingMsgBtn) {
           floatingMsgBtn.classList.toggle("is-hidden", entry.isIntersecting);
         }
-        if (
-          entry.isIntersecting &&
-          activeUid &&
-          currentConvData &&
-          currentConvData.unreadByVisitor
-        ) {
-          updateDoc(doc(db, "conversations", activeUid), {
-            unreadByVisitor: false
-          }).catch(function () {
-            // Non-blocking
-          });
+        if (entry.isIntersecting && activeUser && currentConvData && currentConvData.status === "accepted") {
+          markVisitorReadIfVisible(activeUser.uid);
         }
       });
     },
     { threshold: 0.1 }
   );
-  readObserver.observe(privateMessageSection);
-
-  if (floatingMsgBtn) {
-    floatingMsgBtn.addEventListener("click", function () {
-      window.setTimeout(function () {
-        const target =
-          threadPanel && !threadPanel.hidden ? replyInput : startName;
-        if (target) target.focus({ preventScroll: true });
-      }, 450);
-    });
-  }
+  obs.observe(privateMessageSection);
 }
 
-// Live character count on initial message
-if (startBody && startCharCount) {
-  const updateCount = function () {
-    startCharCount.textContent = startBody.value.length + " / 2000";
-  };
-  startBody.addEventListener("input", updateCount);
-  updateCount();
-}
+// Quote cancel
+if (waQuoteCancel) waQuoteCancel.addEventListener("click", clearQuote);
 
-// Restore existing visitor session (or detect signed-in owner)
-persistenceReady.then(function () {
-  onAuthStateChanged(auth, async function (user) {
-    if (!user) {
-      stopListeners();
-      activeUid = null;
-      currentConvData = null;
-      showView("start");
-      return;
-    }
-
-    if (isOwnerUser(user)) {
-      stopListeners();
-      activeUid = null;
-      showView("owner");
-      return;
-    }
-
-    // Check whether this returning anonymous visitor already has a private thread
+// Google Sign-In
+if (googleBtn) {
+  googleBtn.addEventListener("click", async function () {
+    setPlainStatus(authStatus, "Opening Google sign-in…", "");
     try {
-      const snap = await getDoc(doc(db, "conversations", user.uid));
-      if (snap.exists()) {
-        attachConversationListeners(user.uid);
-      } else {
-        showView("start");
-      }
+      await persistenceReady;
+      await signInWithPopup(auth, new GoogleAuthProvider());
+      setPlainStatus(authStatus, "", "");
     } catch (err) {
-      // Quietly fall back to start form until Firestore is configured/online
-      showView("start");
+      setPlainStatus(authStatus, friendlyError(err), "is-error");
     }
   });
-});
+}
 
-// Start a new private conversation atomically
-if (startForm) {
-  startForm.addEventListener("submit", async function (event) {
+// Passwordless Email Link Sign-In (one-time link sent to inbox!)
+if (emailLinkForm) {
+  emailLinkForm.addEventListener("submit", async function (event) {
     event.preventDefault();
-
-    if (startHoney && startHoney.value.trim() !== "") {
-      startForm.reset();
-      setStatus(startStatus, "Thank you — your message was received.", "is-success");
+    const email = emailLinkInput ? emailLinkInput.value.trim() : "";
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setPlainStatus(authStatus, "Please enter a valid email address.", "is-error");
       return;
     }
 
-    const name = startName ? startName.value.trim() : "";
-    const email = startEmail ? startEmail.value.trim() : "";
-    const text = startBody ? startBody.value.trim() : "";
-
-    if (!name || !text) {
-      setStatus(startStatus, "Please enter your name and a message to start.", "is-error");
-      return;
-    }
-    if (name.length > 100) {
-      setStatus(startStatus, "Name must be 100 characters or fewer.", "is-error");
-      return;
-    }
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setStatus(startStatus, "Please enter a valid email address, or leave it blank.", "is-error");
-      return;
-    }
-    if (text.length > 2000) {
-      setStatus(startStatus, "Message must be 2000 characters or fewer.", "is-error");
-      return;
-    }
-
-    const origLabel = startSubmitBtn.textContent;
-    startSubmitBtn.disabled = true;
-    startSubmitBtn.textContent = "Starting…";
-    setStatus(startStatus, "Opening your private conversation…", "");
+    emailLinkBtn.disabled = true;
+    setPlainStatus(authStatus, "Sending your one-time sign-in link…", "");
 
     try {
       await persistenceReady;
-      let user = auth.currentUser;
-      if (!user) {
-        const cred = await signInAnonymously(auth);
-        user = cred.user;
-      }
-
-      const convRef = doc(db, "conversations", user.uid);
-      const firstMsgRef = doc(collection(db, "conversations", user.uid, "messages"));
-
-      const batch = writeBatch(db);
-      batch.set(convRef, {
-        visitorUid: user.uid,
-        visitorName: name,
-        visitorEmail: email,
-        lastMessage: text,
-        lastSender: "visitor",
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-        unreadByOwner: true,
-        unreadByVisitor: false
+      const returnUrl = window.location.origin + window.location.pathname;
+      await sendSignInLinkToEmail(auth, email, {
+        url: returnUrl,
+        handleCodeInApp: true
       });
-      batch.set(firstMsgRef, {
-        senderRole: "visitor",
-        senderUid: user.uid,
-        text: text,
-        createdAt: serverTimestamp()
-      });
-      await batch.commit();
-
-      startForm.reset();
-      if (startCharCount) startCharCount.textContent = "0 / 2000";
-      setStatus(startStatus, "", "");
-      attachConversationListeners(user.uid);
+      window.localStorage.setItem(EMAIL_LINK_STORAGE_KEY, email);
+      setStatus(
+        authStatus,
+        "One-time sign-in link sent to <strong>" +
+          email.replace(/</g, "&lt;") +
+          "</strong>. Open your inbox and click the link to verify and unlock private messaging.",
+        "is-success"
+      );
+      emailLinkForm.reset();
     } catch (err) {
-      setStatus(startStatus, friendlyFirebaseError(err), "is-error");
+      setPlainStatus(authStatus, friendlyError(err), "is-error");
     } finally {
-      startSubmitBtn.disabled = false;
-      startSubmitBtn.textContent = origLabel;
+      emailLinkBtn.disabled = false;
     }
   });
 }
 
-// Send follow-up message inside active private thread
-if (replyForm) {
-  replyForm.addEventListener("submit", async function (event) {
+// Email & Password Sign-In / Sign-Up
+if (passwordForm) {
+  passwordForm.addEventListener("submit", async function (event) {
     event.preventDefault();
-    if (!activeUid) return;
-
-    const text = replyInput ? replyInput.value.trim() : "";
-    if (!text) return;
-    if (text.length > 2000) {
-      setStatus(replyStatus, "Message must be 2000 characters or fewer.", "is-error");
+    const email = pwdEmailInput ? pwdEmailInput.value.trim() : "";
+    const password = pwdInput ? pwdInput.value : "";
+    if (!email || !password) {
+      setPlainStatus(authStatus, "Please enter your email and password.", "is-error");
       return;
     }
 
-    replyBtn.disabled = true;
-    setStatus(replyStatus, "", "");
+    pwdSignInBtn.disabled = true;
+    setPlainStatus(authStatus, "Signing in…", "");
+    try {
+      await persistenceReady;
+      await signInWithEmailAndPassword(auth, email, password);
+      passwordForm.reset();
+      setPlainStatus(authStatus, "", "");
+    } catch (err) {
+      setPlainStatus(authStatus, friendlyError(err), "is-error");
+    } finally {
+      pwdSignInBtn.disabled = false;
+    }
+  });
+}
+
+if (pwdSignUpBtn) {
+  pwdSignUpBtn.addEventListener("click", async function () {
+    const email = pwdEmailInput ? pwdEmailInput.value.trim() : "";
+    const password = pwdInput ? pwdInput.value : "";
+    const name = pwdNameInput ? pwdNameInput.value.trim() : "";
+    if (!email || !password) {
+      setPlainStatus(authStatus, "Enter your email and a password (6+ chars) to create an account.", "is-error");
+      return;
+    }
+
+    pwdSignUpBtn.disabled = true;
+    setPlainStatus(authStatus, "Creating account and sending verification email…", "");
+    try {
+      await persistenceReady;
+      const cred = await createUserWithEmailAndPassword(auth, email, password);
+      if (name) {
+        await updateProfile(cred.user, { displayName: name.slice(0, 100) }).catch(function () {});
+      }
+      await sendEmailVerification(cred.user);
+      passwordForm.reset();
+      setPlainStatus(authStatus, "", "");
+    } catch (err) {
+      setPlainStatus(authStatus, friendlyError(err), "is-error");
+    } finally {
+      pwdSignUpBtn.disabled = false;
+    }
+  });
+}
+
+// Email verification actions
+if (sendVerifyBtn) {
+  sendVerifyBtn.addEventListener("click", async function () {
+    if (!auth.currentUser) return;
+    sendVerifyBtn.disabled = true;
+    try {
+      await sendEmailVerification(auth.currentUser);
+      setPlainStatus(verifyStatus, "Verification email sent! Check your inbox (and spam folder), click the link, then hit Refresh.", "is-success");
+    } catch (err) {
+      setPlainStatus(verifyStatus, friendlyError(err), "is-error");
+    } finally {
+      sendVerifyBtn.disabled = false;
+    }
+  });
+}
+
+if (refreshVerifyBtn) {
+  refreshVerifyBtn.addEventListener("click", async function () {
+    if (!auth.currentUser) return;
+    refreshVerifyBtn.disabled = true;
+    try {
+      await reload(auth.currentUser);
+      if (auth.currentUser.emailVerified) {
+        await auth.currentUser.getIdToken(true);
+        activeUser = auth.currentUser;
+        if (isOwnerUser(activeUser)) {
+          showView("owner");
+        } else {
+          await recordProfileView(activeUser);
+          attachConversationListener(activeUser.uid);
+        }
+      } else {
+        setPlainStatus(verifyStatus, "Not verified yet — click the link in your email first, then tap Refresh.", "is-error");
+      }
+    } catch (err) {
+      setPlainStatus(verifyStatus, friendlyError(err), "is-error");
+    } finally {
+      refreshVerifyBtn.disabled = false;
+    }
+  });
+}
+
+// Sign out handlers
+function doSignOut() {
+  stopListeners();
+  clearQuote();
+  currentConvData = null;
+  activeUser = null;
+  loggedViewUid = null;
+  signOut(auth).catch(function () {});
+}
+[verifySignOutBtn, reqSignOutBtn, pendingSignOutBtn, declinedSignOutBtn, waSignOutBtn].forEach(
+  function (btn) {
+    if (btn) btn.addEventListener("click", doSignOut);
+  }
+);
+
+// Submit chat request (visitor agrees!)
+if (reqForm) {
+  reqForm.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    if (!activeUser || !isVerifiedVisitorUser(activeUser)) return;
+
+    const name = reqName ? reqName.value.trim() : "";
+    const note = reqNote ? reqNote.value.trim() : "";
+    const agreed = reqAgree ? reqAgree.checked : false;
+
+    if (!name || !note) {
+      setPlainStatus(reqStatus, "Please enter your name and a short intro note.", "is-error");
+      return;
+    }
+    if (!agreed) {
+      setPlainStatus(reqStatus, "Please tick the agreement checkbox to request a private chat.", "is-error");
+      return;
+    }
+
+    reqSubmitBtn.disabled = true;
+    setPlainStatus(reqStatus, "Sending your private chat request…", "");
 
     try {
-      const convRef = doc(db, "conversations", activeUid);
-      const msgRef = doc(collection(db, "conversations", activeUid, "messages"));
+      await setDoc(doc(db, "conversations", activeUser.uid), {
+        visitorUid: activeUser.uid,
+        visitorName: name.slice(0, 100),
+        visitorEmail: activeUser.email,
+        requestNote: note.slice(0, 500),
+        status: "pending",
+        visitorAgreed: true,
+        ownerAgreed: false,
+        lastMessage: note.slice(0, 500),
+        lastSender: "visitor",
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        acceptedAt: null,
+        unreadByOwner: true,
+        unreadByVisitor: false,
+        visitorLastReadAt: serverTimestamp(),
+        ownerLastReadAt: null
+      });
+      reqForm.reset();
+      if (reqNoteCount) reqNoteCount.textContent = "0 / 500";
+      setPlainStatus(reqStatus, "", "");
+    } catch (err) {
+      setPlainStatus(reqStatus, friendlyError(err), "is-error");
+    } finally {
+      reqSubmitBtn.disabled = false;
+    }
+  });
+}
+
+// Withdraw pending request
+if (withdrawReqBtn) {
+  withdrawReqBtn.addEventListener("click", async function () {
+    if (!activeUser) return;
+    if (!window.confirm("Withdraw your pending chat request?")) return;
+    withdrawReqBtn.disabled = true;
+    try {
+      await deleteDoc(doc(db, "conversations", activeUser.uid));
+    } catch (err) {
+      setPlainStatus(pendingStatus, friendlyError(err), "is-error");
+    } finally {
+      withdrawReqBtn.disabled = false;
+    }
+  });
+}
+
+// Send WhatsApp message (ONLY active when mutually accepted!)
+if (waReplyForm) {
+  waReplyForm.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    if (!activeUser || !currentConvData || currentConvData.status !== "accepted") return;
+
+    const text = waReplyInput ? waReplyInput.value.trim() : "";
+    if (!text) return;
+    if (text.length > 2000) {
+      setPlainStatus(waReplyStatus, "Message must be 2000 characters or fewer.", "is-error");
+      return;
+    }
+
+    waReplyBtn.disabled = true;
+    setPlainStatus(waReplyStatus, "", "");
+
+    try {
+      const convRef = doc(db, "conversations", activeUser.uid);
+      const msgRef = doc(collection(db, "conversations", activeUser.uid, "messages"));
 
       const batch = writeBatch(db);
       batch.set(msgRef, {
         senderRole: "visitor",
-        senderUid: activeUid,
+        senderUid: activeUser.uid,
         text: text,
-        createdAt: serverTimestamp()
+        createdAt: serverTimestamp(),
+        replyToText: replyTarget ? replyTarget.text : "",
+        replyToSender: replyTarget ? replyTarget.sender : ""
       });
       batch.update(convRef, {
         lastMessage: text,
         lastSender: "visitor",
         updatedAt: serverTimestamp(),
-        unreadByOwner: true
+        unreadByOwner: true,
+        visitorLastReadAt: serverTimestamp()
       });
       await batch.commit();
 
-      replyInput.value = "";
-      replyInput.focus();
+      waReplyInput.value = "";
+      clearQuote();
+      waReplyInput.focus();
     } catch (err) {
-      setStatus(replyStatus, friendlyFirebaseError(err), "is-error");
+      setPlainStatus(waReplyStatus, friendlyError(err), "is-error");
     } finally {
-      replyBtn.disabled = false;
+      waReplyBtn.disabled = false;
     }
   });
 
-  if (replyInput) {
-    replyInput.addEventListener("keydown", function (event) {
+  if (waReplyInput) {
+    waReplyInput.addEventListener("keydown", function (event) {
       if (event.key === "Enter" && !event.shiftKey) {
         event.preventDefault();
-        replyForm.requestSubmit();
+        waReplyForm.requestSubmit();
       }
     });
   }
 }
+
+// Boot
+persistenceReady.then(async function () {
+  await handleIncomingEmailLink();
+
+  onAuthStateChanged(auth, function (user) {
+    stopListeners();
+    clearQuote();
+    activeUser = user;
+
+    if (!user || user.isAnonymous) {
+      showView("auth");
+      return;
+    }
+
+    if (isOwnerUser(user)) {
+      showView("owner");
+      return;
+    }
+
+    if (!user.emailVerified) {
+      if (verifyEmailLabel) verifyEmailLabel.textContent = user.email || "your email";
+      showView("verify");
+      return;
+    }
+
+    // Verified visitor! Log profile view and watch their conversation/request state.
+    recordProfileView(user);
+    attachConversationListener(user.uid);
+  });
+});
