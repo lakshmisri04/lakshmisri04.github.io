@@ -6,18 +6,21 @@
   <meta name="robots" content="noindex, nofollow" />
   <meta name="theme-color" content="#14234a" id="themeColorMeta" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-  <title>Private Inbox &mdash; Somadula Lakshmi Sri Raja Rajeswari</title>
+  <title>Owner Dashboard &mdash; Somadula Lakshmi Sri Raja Rajeswari</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Inter:wght@300;400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body class="admin-body">
-  <header class="site-header scrolled">
+  <header class="site-header scrolled admin-topbar">
     <div class="container header-inner">
-      <a href="index.html" class="monogram" aria-label="Back to website">L.S.</a>
-      <nav class="admin-header-nav" aria-label="Inbox navigation">
-        <a href="index.html" class="nav-link">&larr; Back to Site</a>
+      <div class="admin-brand">
+        <a href="index.html" class="monogram" aria-label="Back to website">L.S.</a>
+        <span class="owner-pill">Owner Workspace</span>
+      </div>
+      <nav class="admin-header-nav" aria-label="Owner navigation">
+        <a href="index.html" class="nav-link">&larr; Public Profile</a>
       </nav>
       <div class="header-actions">
         <button type="button" class="theme-toggle" id="adminThemeToggle" aria-label="Switch reading theme">
@@ -29,18 +32,18 @@
   </header>
 
   <main class="admin-main container">
-    <!-- Loading State -->
+    <!-- Loading -->
     <section class="admin-card" id="adminLoading">
-      <p class="eyebrow">Private Owner Inbox</p>
+      <p class="eyebrow">Owner Workspace</p>
       <h1 class="admin-title">Checking session&hellip;</h1>
     </section>
 
-    <!-- Login View -->
+    <!-- Login -->
     <section class="admin-card" id="adminLoginView" hidden>
-      <p class="eyebrow">Owner Only &middot; Protected by Firebase</p>
-      <h1 class="admin-title">Private Inbox</h1>
+      <p class="eyebrow">Owner Only &middot; Separate Admin Interface</p>
+      <h1 class="admin-title">Owner Sign In</h1>
       <p class="prose">
-        Sign in with your verified owner account (<strong>lakshmisri.somadula@gmail.com</strong>) to read and reply to private visitor messages in real time.
+        Sign in with <strong>lakshmisri.somadula@gmail.com</strong> to see who viewed your profile, review pending chat requests, and chat privately with accepted visitors.
       </p>
 
       <button type="button" class="btn-editorial btn-primary admin-google-btn" id="googleSignInBtn">
@@ -51,7 +54,7 @@
 
       <form class="admin-login-form" id="emailLoginForm" novalidate>
         <div class="form-field">
-          <label for="adminEmail">Email</label>
+          <label for="adminEmail">Owner Email</label>
           <input type="email" id="adminEmail" value="lakshmisri.somadula@gmail.com" autocomplete="username" required />
         </div>
         <div class="form-field">
@@ -63,15 +66,15 @@
         </div>
       </form>
 
-      <p class="form-status" id="loginStatus" role="status" aria-live="polite"></p>
+      <p class="form-status" id="loginStatus" role="status" aria-live="polite" style="margin-top: 12px;"></p>
     </section>
 
-    <!-- Email Verification Required View -->
+    <!-- Verify Email -->
     <section class="admin-card" id="adminVerifyView" hidden>
       <p class="eyebrow">One-Time Verification</p>
-      <h1 class="admin-title">Verify your email</h1>
+      <h1 class="admin-title">Verify owner email</h1>
       <p class="prose">
-        For security, Cloud Firestore only unlocks your private inbox once <strong>lakshmisri.somadula@gmail.com</strong> is verified. Click below to send a verification email, confirm it in Gmail, then click refresh.
+        Firestore Security Rules unlock your Owner Workspace once <strong>lakshmisri.somadula@gmail.com</strong> is verified.
       </p>
       <div class="hero-actions" style="justify-content: flex-start; margin-top: 24px;">
         <button type="button" class="btn-editorial btn-primary" id="sendVerifyBtn">Send Verification Email</button>
@@ -80,66 +83,138 @@
       <p class="form-status" id="verifyStatus" role="status" aria-live="polite" style="margin-top: 16px;"></p>
     </section>
 
-    <!-- Unauthorized Account View -->
+    <!-- Unauthorized Account -->
     <section class="admin-card" id="adminDeniedView" hidden>
       <p class="eyebrow">Access Restricted</p>
       <h1 class="admin-title">Owner account required</h1>
       <p class="prose">
-        You are signed in as <strong id="deniedEmail"></strong>, which does not have access to this private inbox. Please sign out and sign in with <strong>lakshmisri.somadula@gmail.com</strong>.
+        You are signed in as <strong id="deniedEmail"></strong>. This dashboard is strictly reserved for <strong>lakshmisri.somadula@gmail.com</strong>.
       </p>
       <button type="button" class="btn-editorial btn-primary" id="deniedSignOutBtn" style="margin-top: 24px;">Sign Out</button>
     </section>
 
-    <!-- Authenticated Owner Dashboard -->
+    <!-- Owner Dashboard -->
     <section class="inbox-shell" id="adminInboxView" hidden>
       <div class="inbox-header">
         <div>
-          <p class="eyebrow" style="margin-bottom: 6px;">Private Owner Inbox</p>
-          <h1 class="inbox-title">Conversations <span class="inbox-unread-count" id="unreadTotalBadge" hidden>0</span></h1>
+          <p class="eyebrow" style="margin-bottom: 6px;">Private Owner Workspace</p>
+          <h1 class="inbox-title">Dashboard</h1>
         </div>
         <p class="inbox-owner-meta" id="inboxOwnerEmail"></p>
       </div>
 
-      <div class="inbox-grid" id="inboxGrid">
-        <!-- Left Pane: Conversations List -->
-        <aside class="inbox-sidebar" aria-label="Conversations list">
-          <div class="inbox-search-wrap">
-            <input type="search" id="convSearchInput" placeholder="Search by name, email, or message…" aria-label="Search conversations" />
-          </div>
-          <ul class="conv-list" id="convList">
-            <li class="conv-empty">Loading conversations&hellip;</li>
-          </ul>
-        </aside>
+      <!-- Summary Stats Strip -->
+      <div class="owner-stats">
+        <div class="stat-tile">
+          <span class="stat-label">Profile Views</span>
+          <strong class="stat-value" id="statViewsCount">0</strong>
+        </div>
+        <div class="stat-tile">
+          <span class="stat-label">Pending Requests</span>
+          <strong class="stat-value is-accent" id="statRequestsCount">0</strong>
+        </div>
+        <div class="stat-tile">
+          <span class="stat-label">Active Private Chats</span>
+          <strong class="stat-value" id="statChatsCount">0</strong>
+        </div>
+      </div>
 
-        <!-- Right Pane: Active Thread -->
-        <div class="inbox-thread">
-          <div class="inbox-thread-empty" id="inboxThreadEmpty">
-            <p class="lead-prose" style="margin-bottom: 8px;">Select a conversation</p>
-            <p class="prose">Messages sent by visitors from your website appear here in real time. Replies go privately back to that visitor only.</p>
-          </div>
+      <!-- Dashboard Tabs -->
+      <div class="owner-tabs" role="tablist" aria-label="Dashboard sections">
+        <button type="button" class="owner-tab is-active" data-owner-tab="chats">
+          Private Chats <span class="tab-badge" id="chatsUnreadBadge" hidden>0</span>
+        </button>
+        <button type="button" class="owner-tab" data-owner-tab="requests">
+          Message Requests <span class="tab-badge is-accent" id="requestsPendingBadge" hidden>0</span>
+        </button>
+        <button type="button" class="owner-tab" data-owner-tab="views">
+          Profile Views
+        </button>
+      </div>
 
-          <div class="inbox-thread-active" id="inboxThreadActive" hidden>
-            <div class="inbox-thread-head">
-              <div class="inbox-thread-identity">
-                <button type="button" class="mobile-back-btn" id="mobileBackBtn">&larr; All</button>
-                <div>
-                  <h2 class="inbox-visitor-name" id="activeVisitorName"></h2>
-                  <p class="inbox-visitor-email" id="activeVisitorEmail"></p>
-                </div>
-              </div>
-              <div class="inbox-thread-actions">
-                <button type="button" class="copy-btn" id="copyVisitorEmailBtn" hidden>Copy Email</button>
-                <button type="button" class="copy-btn danger-btn" id="deleteThreadBtn">Delete</button>
-              </div>
+      <!-- Tab 1: Accepted WhatsApp-Style Private Chats -->
+      <div class="owner-panel" id="ownerPanelChats">
+        <div class="inbox-grid" id="inboxGrid">
+          <aside class="inbox-sidebar" aria-label="Active chats list">
+            <div class="inbox-search-wrap">
+              <input type="search" id="convSearchInput" placeholder="Search active chats…" aria-label="Search active chats" />
+            </div>
+            <ul class="conv-list" id="convList">
+              <li class="conv-empty">Loading chats&hellip;</li>
+            </ul>
+          </aside>
+
+          <div class="inbox-thread">
+            <div class="inbox-thread-empty" id="inboxThreadEmpty">
+              <p class="lead-prose" style="margin-bottom: 8px;">Select a private chat</p>
+              <p class="prose">Accepted conversations appear here. Messages remain strictly between you and that verified visitor.</p>
             </div>
 
-            <div class="chat-messages inbox-messages" id="adminMessages"></div>
+            <div class="wa-shell owner-wa-shell" id="inboxThreadActive" hidden>
+              <div class="wa-head">
+                <div class="wa-head-identity">
+                  <button type="button" class="mobile-back-btn" id="mobileBackBtn">&larr; All</button>
+                  <div class="wa-avatar" id="activeAvatar" aria-hidden="true">V</div>
+                  <div>
+                    <strong class="wa-peer-name" id="activeVisitorName"></strong>
+                    <span class="wa-peer-status" id="activeVisitorEmail"></span>
+                  </div>
+                </div>
+                <div class="wa-head-actions">
+                  <button type="button" class="wa-signout-btn" id="copyVisitorEmailBtn" hidden>Copy</button>
+                  <button type="button" class="wa-signout-btn" id="endChatBtn">End</button>
+                  <button type="button" class="wa-signout-btn is-danger" id="deleteThreadBtn">Delete</button>
+                </div>
+              </div>
 
-            <form class="chat-reply-form inbox-reply-form" id="adminReplyForm" novalidate>
-              <textarea id="adminReplyInput" rows="2" maxlength="2000" placeholder="Write a private reply… (Enter to send, Shift+Enter for new line)" required></textarea>
-              <button type="submit" class="btn-editorial btn-primary" id="adminReplyBtn">Reply</button>
-            </form>
-            <p class="form-status" id="adminReplyStatus" role="status" aria-live="polite" style="padding: 0 20px 14px;"></p>
+              <div class="wa-messages owner-wa-messages" id="adminMessages"></div>
+
+              <div class="wa-quote-bar" id="adminQuoteBar" hidden>
+                <div class="wa-quote-bar-body">
+                  <span class="wa-quote-sender" id="adminQuoteSender"></span>
+                  <p id="adminQuoteText"></p>
+                </div>
+                <button type="button" class="wa-quote-cancel" id="adminQuoteCancel" aria-label="Cancel reply">&times;</button>
+              </div>
+
+              <form class="wa-composer" id="adminReplyForm" novalidate>
+                <textarea id="adminReplyInput" rows="1" maxlength="2000" placeholder="Reply privately… (Enter to send, Shift+Enter for new line)" required></textarea>
+                <button type="submit" class="wa-send-btn" id="adminReplyBtn">Send</button>
+              </form>
+              <p class="form-status" id="adminReplyStatus" role="status" aria-live="polite" style="padding: 0 16px 10px;"></p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 2: Pending Message Requests (Accept / Decline) -->
+      <div class="owner-panel" id="ownerPanelRequests" hidden>
+        <div class="requests-list" id="requestsList">
+          <p class="conv-empty">Loading pending requests&hellip;</p>
+        </div>
+      </div>
+
+      <!-- Tab 3: Profile Views (Who Saw My Profile) -->
+      <div class="owner-panel" id="ownerPanelViews" hidden>
+        <div class="views-card">
+          <p class="prose" style="margin-bottom: 18px;">
+            Verified visitors who signed in on your website and viewed your profile.
+          </p>
+          <div class="table-scroll">
+            <table class="views-table">
+              <thead>
+                <tr>
+                  <th>Visitor</th>
+                  <th>Email</th>
+                  <th>Views</th>
+                  <th>Last Seen</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="viewsTableBody">
+                <tr><td colspan="5" class="conv-empty">Loading profile views&hellip;</td></tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </div>
