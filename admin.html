@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="paper">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#14234a" id="themeColorMeta" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Private Inbox &mdash; Somadula Lakshmi Sri Raja Rajeswari</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Inter:wght@300;400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="admin-body">
+  <header class="site-header scrolled">
+    <div class="container header-inner">
+      <a href="index.html" class="monogram" aria-label="Back to website">L.S.</a>
+      <nav class="admin-header-nav" aria-label="Inbox navigation">
+        <a href="index.html" class="nav-link">&larr; Back to Site</a>
+      </nav>
+      <div class="header-actions">
+        <button type="button" class="theme-toggle" id="adminThemeToggle" aria-label="Switch reading theme">
+          <span class="theme-label" id="adminThemeLabel">Ink</span>
+        </button>
+        <button type="button" class="print-link" id="adminSignOutBtn" hidden>Sign Out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="admin-main container">
+    <!-- Loading State -->
+    <section class="admin-card" id="adminLoading">
+      <p class="eyebrow">Private Owner Inbox</p>
+      <h1 class="admin-title">Checking session&hellip;</h1>
+    </section>
+
+    <!-- Login View -->
+    <section class="admin-card" id="adminLoginView" hidden>
+      <p class="eyebrow">Owner Only &middot; Protected by Firebase</p>
+      <h1 class="admin-title">Private Inbox</h1>
+      <p class="prose">
+        Sign in with your verified owner account (<strong>lakshmisri.somadula@gmail.com</strong>) to read and reply to private visitor messages in real time.
+      </p>
+
+      <button type="button" class="btn-editorial btn-primary admin-google-btn" id="googleSignInBtn">
+        Sign in with Google
+      </button>
+
+      <div class="admin-divider"><span>or use email &amp; password</span></div>
+
+      <form class="admin-login-form" id="emailLoginForm" novalidate>
+        <div class="form-field">
+          <label for="adminEmail">Email</label>
+          <input type="email" id="adminEmail" value="lakshmisri.somadula@gmail.com" autocomplete="username" required />
+        </div>
+        <div class="form-field">
+          <label for="adminPassword">Password</label>
+          <input type="password" id="adminPassword" placeholder="Enter your password" autocomplete="current-password" required />
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn-editorial btn-secondary" id="emailSignInBtn">Sign In</button>
+        </div>
+      </form>
+
+      <p class="form-status" id="loginStatus" role="status" aria-live="polite"></p>
+    </section>
+
+    <!-- Email Verification Required View -->
+    <section class="admin-card" id="adminVerifyView" hidden>
+      <p class="eyebrow">One-Time Verification</p>
+      <h1 class="admin-title">Verify your email</h1>
+      <p class="prose">
+        For security, Cloud Firestore only unlocks your private inbox once <strong>lakshmisri.somadula@gmail.com</strong> is verified. Click below to send a verification email, confirm it in Gmail, then click refresh.
+      </p>
+      <div class="hero-actions" style="justify-content: flex-start; margin-top: 24px;">
+        <button type="button" class="btn-editorial btn-primary" id="sendVerifyBtn">Send Verification Email</button>
+        <button type="button" class="btn-editorial btn-secondary" id="refreshVerifyBtn">I've Verified &mdash; Refresh</button>
+      </div>
+      <p class="form-status" id="verifyStatus" role="status" aria-live="polite" style="margin-top: 16px;"></p>
+    </section>
+
+    <!-- Unauthorized Account View -->
+    <section class="admin-card" id="adminDeniedView" hidden>
+      <p class="eyebrow">Access Restricted</p>
+      <h1 class="admin-title">Owner account required</h1>
+      <p class="prose">
+        You are signed in as <strong id="deniedEmail"></strong>, which does not have access to this private inbox. Please sign out and sign in with <strong>lakshmisri.somadula@gmail.com</strong>.
+      </p>
+      <button type="button" class="btn-editorial btn-primary" id="deniedSignOutBtn" style="margin-top: 24px;">Sign Out</button>
+    </section>
+
+    <!-- Authenticated Owner Dashboard -->
+    <section class="inbox-shell" id="adminInboxView" hidden>
+      <div class="inbox-header">
+        <div>
+          <p class="eyebrow" style="margin-bottom: 6px;">Private Owner Inbox</p>
+          <h1 class="inbox-title">Conversations <span class="inbox-unread-count" id="unreadTotalBadge" hidden>0</span></h1>
+        </div>
+        <p class="inbox-owner-meta" id="inboxOwnerEmail"></p>
+      </div>
+
+      <div class="inbox-grid" id="inboxGrid">
+        <!-- Left Pane: Conversations List -->
+        <aside class="inbox-sidebar" aria-label="Conversations list">
+          <div class="inbox-search-wrap">
+            <input type="search" id="convSearchInput" placeholder="Search by name, email, or message…" aria-label="Search conversations" />
+          </div>
+          <ul class="conv-list" id="convList">
+            <li class="conv-empty">Loading conversations&hellip;</li>
+          </ul>
+        </aside>
+
+        <!-- Right Pane: Active Thread -->
+        <div class="inbox-thread">
+          <div class="inbox-thread-empty" id="inboxThreadEmpty">
+            <p class="lead-prose" style="margin-bottom: 8px;">Select a conversation</p>
+            <p class="prose">Messages sent by visitors from your website appear here in real time. Replies go privately back to that visitor only.</p>
+          </div>
+
+          <div class="inbox-thread-active" id="inboxThreadActive" hidden>
+            <div class="inbox-thread-head">
+              <div class="inbox-thread-identity">
+                <button type="button" class="mobile-back-btn" id="mobileBackBtn">&larr; All</button>
+                <div>
+                  <h2 class="inbox-visitor-name" id="activeVisitorName"></h2>
+                  <p class="inbox-visitor-email" id="activeVisitorEmail"></p>
+                </div>
+              </div>
+              <div class="inbox-thread-actions">
+                <button type="button" class="copy-btn" id="copyVisitorEmailBtn" hidden>Copy Email</button>
+                <button type="button" class="copy-btn danger-btn" id="deleteThreadBtn">Delete</button>
+              </div>
+            </div>
+
+            <div class="chat-messages inbox-messages" id="adminMessages"></div>
+
+            <form class="chat-reply-form inbox-reply-form" id="adminReplyForm" novalidate>
+              <textarea id="adminReplyInput" rows="2" maxlength="2000" placeholder="Write a private reply… (Enter to send, Shift+Enter for new line)" required></textarea>
+              <button type="submit" class="btn-editorial btn-primary" id="adminReplyBtn">Reply</button>
+            </form>
+            <p class="form-status" id="adminReplyStatus" role="status" aria-live="polite" style="padding: 0 20px 14px;"></p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="admin.js"></script>
+</body>
+</html>
