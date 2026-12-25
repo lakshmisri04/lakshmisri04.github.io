@@ -323,54 +323,81 @@
             </li>
           </ul>
 
-          <!-- Private Message Box -->
+          <!-- Private 2-Way Chat (Firebase Auth + Cloud Firestore) -->
           <div class="private-message" id="privateMessage">
             <div class="private-message-header">
-              <h4 class="private-message-title">Send a Private Message</h4>
+              <h4 class="private-message-title">Private Chat</h4>
               <p class="private-message-note">
                 <svg class="lock-icon" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
                   <rect x="3" y="7" width="10" height="7" rx="1.2"></rect>
                   <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"></path>
                 </svg>
-                Delivered privately to my personal inbox only &mdash; no other visitor can view your message.
+                End-to-end isolated thread &mdash; only you and I can read or reply to this conversation.
               </p>
             </div>
 
-            <form class="message-form" id="privateMessageForm" novalidate>
+            <!-- State 1: Start a new private conversation -->
+            <form class="message-form" id="privateChatStartForm" novalidate>
               <div class="form-grid">
                 <div class="form-field">
-                  <label for="msgName">Your Name</label>
-                  <input type="text" id="msgName" name="name" placeholder="Enter your name" maxlength="100" required autocomplete="name" />
+                  <label for="chatName">Your Name</label>
+                  <input type="text" id="chatName" name="name" placeholder="Enter your name" maxlength="100" required autocomplete="name" />
                 </div>
                 <div class="form-field">
-                  <label for="msgEmail">Your Email <span class="label-optional">(optional, for a reply)</span></label>
-                  <input type="email" id="msgEmail" name="email" placeholder="you@example.com" maxlength="150" autocomplete="email" />
+                  <label for="chatEmail">Your Email <span class="label-optional">(optional)</span></label>
+                  <input type="email" id="chatEmail" name="email" placeholder="you@example.com" maxlength="150" autocomplete="email" />
                 </div>
               </div>
 
               <div class="form-field">
                 <div class="label-row">
-                  <label for="msgBody">Private Message</label>
-                  <span class="char-count" id="msgCharCount">0 / 2000</span>
+                  <label for="chatMessage">Message</label>
+                  <span class="char-count" id="chatCharCount">0 / 2000</span>
                 </div>
-                <textarea id="msgBody" name="message" rows="4" placeholder="Write a note, question, or opportunity — only I will read this..." maxlength="2000" required></textarea>
+                <textarea id="chatMessage" name="message" rows="4" placeholder="Start a private conversation — my replies will appear right here in real time..." maxlength="2000" required></textarea>
               </div>
 
               <!-- Spam honeypot (hidden from real visitors) -->
               <div class="hp-field" aria-hidden="true">
-                <label for="msgHoney">Leave this empty</label>
-                <input type="text" id="msgHoney" name="_honey" tabindex="-1" autocomplete="off" />
+                <label for="chatHoney">Leave this empty</label>
+                <input type="text" id="chatHoney" name="_honey" tabindex="-1" autocomplete="off" />
               </div>
-
-              <input type="hidden" name="_subject" value="New private message from your personal website" />
-              <input type="hidden" name="_template" value="table" />
-              <input type="hidden" name="_captcha" value="false" />
 
               <div class="form-actions">
-                <button type="submit" class="btn-editorial btn-primary" id="msgSubmitBtn">Send Privately</button>
-                <p class="form-status" id="msgStatus" role="status" aria-live="polite"></p>
+                <button type="submit" class="btn-editorial btn-primary" id="chatStartBtn">Start Private Chat</button>
+                <p class="form-status" id="chatStartStatus" role="status" aria-live="polite"></p>
               </div>
             </form>
+
+            <!-- State 2: Signed in as Owner -->
+            <div class="message-form chat-owner-notice" id="chatOwnerNotice" hidden>
+              <p class="lead-prose" style="margin-bottom: 8px;">Signed in as Owner</p>
+              <p class="prose">
+                Open your private inbox to read visitor conversations and reply directly in real time.
+              </p>
+              <div style="margin-top: 8px;">
+                <a href="admin.html" class="btn-editorial btn-primary">Open Private Inbox</a>
+              </div>
+            </div>
+
+            <!-- State 3: Active live 2-way conversation -->
+            <div class="chat-panel" id="chatThreadPanel" hidden>
+              <div class="chat-panel-head">
+                <div>
+                  <span class="chat-panel-label">Private conversation as</span>
+                  <strong class="chat-panel-name" id="chatThreadVisitor">Guest</strong>
+                </div>
+                <span class="chat-status-badge" id="chatThreadBadge" hidden>New reply</span>
+              </div>
+
+              <div class="chat-messages" id="chatMessages" aria-live="polite"></div>
+
+              <form class="chat-reply-form" id="chatReplyForm" novalidate>
+                <textarea id="chatReplyInput" rows="2" maxlength="2000" placeholder="Write a reply… (Enter to send, Shift+Enter for new line)" required></textarea>
+                <button type="submit" class="btn-editorial btn-primary" id="chatReplyBtn">Send</button>
+              </form>
+              <p class="form-status" id="chatReplyStatus" role="status" aria-live="polite" style="padding: 0 20px 14px;"></p>
+            </div>
           </div>
         </div>
       </div>
@@ -393,6 +420,7 @@
         <span class="footer-location">Eluru &middot; Bhimavaram, Andhra Pradesh</span>
       </div>
       <div class="footer-right">
+        <a href="admin.html" class="footer-top-link">Owner Inbox</a>
         <a href="#top" class="footer-top-link">Back to top &uarr;</a>
         <span>&copy; <span id="copyrightYear">2026</span></span>
       </div>
@@ -400,5 +428,6 @@
   </footer>
 
   <script src="script.js"></script>
+  <script type="module" src="chat.js"></script>
 </body>
 </html>
