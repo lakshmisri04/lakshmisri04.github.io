@@ -2,22 +2,34 @@
 
 Personal website and printable resume of **Somadula Lakshmi Sri Raja Rajeswari** — B.Tech Information Technology student at Vishnu Institute of Technology, Bhimavaram.
 
-Designed in a **classic minimal** editorial style using a **Burgundy Red & Royal Blue** palette across light *Paper* and midnight-royal *Ink* reading modes, with a dedicated A4 print layout and a private message box.
+Designed in a **classic minimal** editorial style using a **Burgundy Red & Royal Blue** palette across light *Paper* and midnight-royal *Ink* reading modes, with a dedicated A4 print layout and a full-stack **Firebase** real-time 2-way private chat.
 
 ## Files
 
-- `index.html` — Page structure, bio, interests, full resume, contact links, and private message form
-- `styles.css` — Classical Burgundy Red & Royal Blue design tokens, responsive layout, light/dark themes, and print styles
-- `script.js` — Theme switcher, scroll-spy navigation, scroll reveals, copy buttons, print action, and private message delivery
+- `index.html` — Portfolio, resume, contact links, and visitor private 2-way chat panel
+- `admin.html` & `admin.js` — Owner-only Private Inbox dashboard (protected by Firebase Auth + Firestore Security Rules)
+- `chat.js` — Visitor real-time chat client using Firebase Anonymous Auth + Cloud Firestore
+- `firebase-config.js` — Shared Firebase v11 modular Web SDK initialization (`lakshmisri-portfolio`)
+- `firestore.rules` — Strict server-side Cloud Firestore Security Rules
+- `firebase.json` & `.firebaserc` — Firebase CLI configuration
+- `styles.css` — Classical Burgundy Red & Royal Blue design tokens, responsive layout, chat/inbox UI, light/dark themes, and print styles
+- `script.js` — Theme switcher, scroll-spy navigation, scroll reveals, copy buttons, and print action
 - `favicon.svg` — Royal blue & burgundy `L.S.` monogram tab icon
 - `.nojekyll` — Ensures GitHub Pages serves static files cleanly
 
-## Private Message Setup (One-Time)
+## Firebase One-Time Setup (`lakshmisri-portfolio`)
 
-The **Send a Private Message** form sends messages privately straight to `lakshmisri.somadula@gmail.com` via FormSubmit so no other visitor can ever see them.
-
-- On the **very first submission**, FormSubmit sends a one-time activation email to `lakshmisri.somadula@gmail.com`.
-- Click **Activate Form** once in that email, and every future message arrives directly in your inbox.
+1. **Enable Authentication providers** (*Build → Authentication → Sign-in method*):
+   - Enable **Anonymous** (for isolated private visitor threads)
+   - Enable **Google** and/or **Email/Password** (for your owner login at `admin.html`)
+2. **Authorized Domains** (*Authentication → Settings → Authorized domains*):
+   - Add **`lakshmisri04.github.io`** (no `https://`)
+3. **Create Cloud Firestore Database** (*Build → Firestore Database → Create database*):
+   - Choose your closest location (e.g. `asia-south1` Mumbai) in **Production mode**
+4. **Publish Security Rules** (*Firestore Database → Rules*):
+   - Paste the contents of **`firestore.rules`** and click **Publish**
+5. **Sign into your Private Inbox**:
+   - Visit `https://lakshmisri04.github.io/admin.html` and sign in with **`lakshmisri.somadula@gmail.com`** (Google Sign-In is verified automatically; Email/Password sends a quick verification email).
 
 ## Edit & Preview in VS Code
 
